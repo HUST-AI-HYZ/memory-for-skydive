@@ -4,8 +4,8 @@ The patch modifies the typed CLI and product documentation of Opensky
 (https://github.com/saadkamal/opensky, 4c1b65e). The MIT copyright and
 permission notice is reproduced in LICENSE.opensky.
 
-The client and tests adapt the Apache-2.0 MIRIX for Skydive integration
-(https://github.com/HUST-AI-HYZ/mirix-for-skydive): the openskydive
+The client and tests adapt the Apache-2.0 Memory for Skydive integration
+(https://github.com/HUST-AI-HYZ/memory-for-skydive): the openskydive
 longterm.py design and tests were ported to JavaScript, with a new CLI
 adapter, full retrieval, per-user spool and six-frame limit. See LICENSE.
 The original project credits openskydive by wr-web and contributors

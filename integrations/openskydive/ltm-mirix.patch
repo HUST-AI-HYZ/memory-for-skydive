@@ -1,9 +1,9 @@
 diff --git a/openskydive/actions.py b/openskydive/actions.py
-index a9b962a..1a505d0 100644
+index a9b962a..3f97ee7 100644
 --- a/openskydive/actions.py
 +++ b/openskydive/actions.py
 @@ -1 +1,2 @@
-+# Modified for MIRIX long-term memory (mirix-for-skydive), 2026.
++# Modified for MIRIX long-term memory (memory-for-skydive), 2026.
  """Action schema + robust parsing of model output.
 @@ -32,2 +33,3 @@ ACTION_TYPES = {
      "ask",
@@ -21,11 +21,11 @@ index a9b962a..1a505d0 100644
 +
      if raw_type == "noop":
 diff --git a/openskydive/agent.py b/openskydive/agent.py
-index d380fd6..b22b4ae 100644
+index d380fd6..d05f603 100644
 --- a/openskydive/agent.py
 +++ b/openskydive/agent.py
 @@ -1 +1,2 @@
-+# Modified for MIRIX long-term memory (mirix-for-skydive), 2026.
++# Modified for MIRIX long-term memory (memory-for-skydive), 2026.
  """Agent engine: observe -> stream-plan -> safety-review -> act, continuously.
 @@ -27,2 +28,3 @@ from .actions import Action, ActionError, ParsedPlan, model_screen_size, parse_p
  from .backends.base import ActionResult, Runtime, encode_jpeg
@@ -127,11 +127,11 @@ index d380fd6..b22b4ae 100644
 +
          if action.type == "ask":
 diff --git a/openskydive/backends/real.py b/openskydive/backends/real.py
-index 5906a79..dedbdb5 100644
+index 5906a79..5695dfe 100644
 --- a/openskydive/backends/real.py
 +++ b/openskydive/backends/real.py
 @@ -1 +1,2 @@
-+# Modified for MIRIX long-term memory (mirix-for-skydive), 2026.
++# Modified for MIRIX long-term memory (memory-for-skydive), 2026.
  """Real desktop runtime.
 @@ -16,2 +17,3 @@ import ctypes
  import os
@@ -178,11 +178,11 @@ index 5906a79..dedbdb5 100644
          if IS_WIN:
 diff --git a/openskydive/longterm.py b/openskydive/longterm.py
 new file mode 100644
-index 0000000..24b6cd0
+index 0000000..a2a3f08
 --- /dev/null
 +++ b/openskydive/longterm.py
 @@ -0,0 +1,557 @@
-+# Modified for MIRIX long-term memory (mirix-for-skydive), 2026.
++# Modified for MIRIX long-term memory (memory-for-skydive), 2026.
 +"""Long-term memory for OpenSkydive, backed by a MIRIX server.
 +
 +The agent keeps what it saw, heard and did in MIRIX (episodic, semantic, procedural, resource, core and
@@ -740,11 +740,11 @@ index 0000000..24b6cd0
 +        if self._http is not None and not self._http.closed:
 +            await self._http.close()
 diff --git a/openskydive/protocol/actions_v2.py b/openskydive/protocol/actions_v2.py
-index bbc205f..40671c3 100644
+index bbc205f..1605f50 100644
 --- a/openskydive/protocol/actions_v2.py
 +++ b/openskydive/protocol/actions_v2.py
 @@ -1 +1,2 @@
-+# Modified for MIRIX long-term memory (mirix-for-skydive), 2026.
++# Modified for MIRIX long-term memory (memory-for-skydive), 2026.
  """openskydive.actions.v2 — strict norm1000 action schema, validation, and conversion.
 @@ -38,2 +39,3 @@ CANONICAL_ACTION_TYPES = (
      "ask",
@@ -771,11 +771,11 @@ index bbc205f..40671c3 100644
 +        raw["text"] = (action.text or "the current request").strip()
      elif action.type in {"done", "noop"}:
 diff --git a/openskydive/providers/base.py b/openskydive/providers/base.py
-index 71756e8..f67941d 100644
+index 71756e8..c5a54ba 100644
 --- a/openskydive/providers/base.py
 +++ b/openskydive/providers/base.py
 @@ -1 +1,2 @@
-+# Modified for MIRIX long-term memory (mirix-for-skydive), 2026.
++# Modified for MIRIX long-term memory (memory-for-skydive), 2026.
  """Provider interface, shared prompt construction and image packing."""
 @@ -71,2 +72,3 @@ class PlanContext:
      memories: list[str] = field(default_factory=list)
@@ -791,11 +791,11 @@ index 71756e8..f67941d 100644
 +        parts += ["", ctx.longterm]
      return "\n".join(parts)
 diff --git a/openskydive/providers/openai_compat.py b/openskydive/providers/openai_compat.py
-index a8f14e8..dd595ca 100644
+index a8f14e8..80d68a0 100644
 --- a/openskydive/providers/openai_compat.py
 +++ b/openskydive/providers/openai_compat.py
 @@ -1 +1,2 @@
-+# Modified for MIRIX long-term memory (mirix-for-skydive), 2026.
++# Modified for MIRIX long-term memory (memory-for-skydive), 2026.
  """OpenAI-compatible chat-completions provider (OpenAI, Ollama, vLLM, LM Studio, OpenRouter...)."""
 @@ -124,6 +125,17 @@ DESKTOP_TOOL_DEFINITION: dict[str, Any] = {
  
@@ -841,11 +841,11 @@ index a8f14e8..dd595ca 100644
 +                longterm=bool(ctx.metadata.get("longterm")),
                  stream=True,
 diff --git a/openskydive/safety.py b/openskydive/safety.py
-index 2921e74..45782b6 100644
+index 2921e74..5810ac1 100644
 --- a/openskydive/safety.py
 +++ b/openskydive/safety.py
 @@ -1 +1,2 @@
-+# Modified for MIRIX long-term memory (mirix-for-skydive), 2026.
++# Modified for MIRIX long-term memory (memory-for-skydive), 2026.
  """Always-on safety layer.
 @@ -23,2 +24,4 @@ CATEGORY_PATTERNS: dict[str, re.Pattern[str]] = {
      "destructive": re.compile(
@@ -897,11 +897,11 @@ index 2921e74..45782b6 100644
 +                return Verdict("confirm", "destructive", f"Key combo {action.keys} deletes files in a file manager; confirm.")
              if KEY_RISK.match(combo):
 diff --git a/openskydive/server.py b/openskydive/server.py
-index 153ea6b..cace19d 100644
+index 153ea6b..df3499d 100644
 --- a/openskydive/server.py
 +++ b/openskydive/server.py
 @@ -1 +1,2 @@
-+# Modified for MIRIX long-term memory (mirix-for-skydive), 2026.
++# Modified for MIRIX long-term memory (memory-for-skydive), 2026.
  """Local aiohttp server: web console, REST API, WebSocket event/frame streams."""
 @@ -658,2 +659,4 @@ def create_app(
          mem = store.add_memory(text)

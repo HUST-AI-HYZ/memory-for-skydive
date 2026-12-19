@@ -57,4 +57,4 @@ agent=.local/venv/bin/freefall
 
 ## 致谢
 
-[Freefall](https://github.com/walidboulanouar/freefall) 使用 MIT 许可证，见 [LICENSE-Freefall](LICENSE-Freefall)。客户端和测试改编自 [MIRIX for Skydive](https://github.com/HUST-AI-HYZ/mirix-for-skydive) 的 [openskydive](https://github.com/wr-web/openskydive) 集成，使用 Apache-2.0 许可证（[LICENSE](LICENSE)、[NOTICE](NOTICE)）。[MIRIX](https://github.com/Mirix-AI/MIRIX) 为独立项目。本集成不是上游官方发行版。
+[Freefall](https://github.com/walidboulanouar/freefall) 使用 MIT 许可证，见 [LICENSE-Freefall](LICENSE-Freefall)。客户端和测试改编自 [Memory for Skydive](https://github.com/HUST-AI-HYZ/memory-for-skydive) 的 [openskydive](https://github.com/wr-web/openskydive) 集成，使用 Apache-2.0 许可证（[LICENSE](LICENSE)、[NOTICE](NOTICE)）。[MIRIX](https://github.com/Mirix-AI/MIRIX) 为独立项目。本集成不是上游官方发行版。

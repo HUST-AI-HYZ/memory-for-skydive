@@ -71,4 +71,4 @@ export OPENSKYDIVE_MIRIX_LLM_MODEL="${MIRIX_LLM_MODEL:?}"
 
 ## 致谢与许可
 
-[Open Skydive](https://github.com/Anil-matcha/open-skydive) 与原 Freefall 贡献者：MIT，见 [LICENSE.upstream](LICENSE.upstream)。客户端及测试改编自 [MIRIX for Skydive](https://github.com/HUST-AI-HYZ/mirix-for-skydive)，调用 [MIRIX](https://github.com/Mirix-AI/MIRIX) HTTP 接口。集成采用 [Apache-2.0](LICENSE)，另见 [NOTICE](NOTICE)。本项目独立开发，非 OpenAI、MIRIX 或 Open Skydive 官方发布。
+[Open Skydive](https://github.com/Anil-matcha/open-skydive) 与原 Freefall 贡献者：MIT，见 [LICENSE.upstream](LICENSE.upstream)。客户端及测试改编自 [Memory for Skydive](https://github.com/HUST-AI-HYZ/memory-for-skydive)，调用 [MIRIX](https://github.com/Mirix-AI/MIRIX) HTTP 接口。集成采用 [Apache-2.0](LICENSE)，另见 [NOTICE](NOTICE)。本项目独立开发，非 OpenAI、MIRIX 或 Open Skydive 官方发布。

@@ -1,8 +1,8 @@
-# MIRIX for Skydive
+# Memory for Skydive
 
 [Simplified Chinese](README.zh-CN.md)
 
-A long-term memory add-on for Skydive-style desktop agents, built on [MIRIX](https://github.com/Mirix-AI/MIRIX). Ask about something you saw or did in an earlier session. Skydive is an OpenAI product name. This is an independent project, not an official release from OpenAI, MIRIX or any upstream project.
+Memory for Skydive adds long-term memory to Skydive-style desktop agents. It uses [MIRIX](https://github.com/Mirix-AI/MIRIX) as its memory backend so you can ask about things you saw or did in earlier sessions. Skydive is an OpenAI product name. This is an independent project, not an official release from OpenAI, MIRIX or any upstream project.
 
 ## Supported agents
 
@@ -41,8 +41,8 @@ Passes per case (**MIRIX / base**), out of five runs each. The earlier protocol 
 ## Quick start: shared setup
 
 ```bash
-git clone --recursive https://github.com/HUST-AI-HYZ/mirix-for-skydive.git
-cd mirix-for-skydive
+git clone --recursive https://github.com/HUST-AI-HYZ/memory-for-skydive.git
+cd memory-for-skydive
 ```
 
 The six Git submodules under `upstream/` are pinned originals. Setup clones them into `.local/` and patches only the copies. A ZIP or non-recursive clone works too: setup fetches the pinned sources from GitHub instead.

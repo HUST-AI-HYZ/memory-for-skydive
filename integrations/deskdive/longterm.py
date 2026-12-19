@@ -1,4 +1,4 @@
-"""DeskDive adaptation of mirix-for-skydive longterm.py: single-task, atomic spool."""
+"""DeskDive adaptation of memory-for-skydive longterm.py: single-task, atomic spool."""
 from __future__ import annotations
 
 import asyncio

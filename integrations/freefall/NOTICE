@@ -5,8 +5,8 @@ https://github.com/walidboulanouar/freefall
 Pinned revision: 67d375713405aab12cea4bc5eadab121d822af71
 Changes: a typed CLI opt-in, a planner-frame observer and new MIRIX modules.
 
-The integration and tests adapt MIRIX for Skydive (Apache-2.0; see LICENSE),
-https://github.com/HUST-AI-HYZ/mirix-for-skydive, including the longterm.py
+The integration and tests adapt Memory for Skydive (Apache-2.0; see LICENSE),
+https://github.com/HUST-AI-HYZ/memory-for-skydive, including the longterm.py
 client from the patch for openskydive by wr-web and contributors (8d673ee).
 Changes include Freefall task/receipt mapping, router cues, private hints,
 scoped storage, write acknowledgements, cancellation and reduced logging.

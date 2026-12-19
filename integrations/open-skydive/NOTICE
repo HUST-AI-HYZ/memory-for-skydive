@@ -6,7 +6,7 @@ WebSocket server, session planner and image observation hook. The upstream
 work is MIT licensed; see LICENSE.upstream for both original notices.
 
 The long-term client and router tests are adapted from the Apache-2.0
-mirix-for-skydive integration (https://github.com/HUST-AI-HYZ/mirix-for-skydive),
+memory-for-skydive integration (https://github.com/HUST-AI-HYZ/memory-for-skydive),
 originally for wr-web/openskydive (8d673ee). Changes here include httpx,
 scoped local state, atomic queue replacement, revised routing and frame
 limits, reduced logging, and a new typed-task adapter and tests.

@@ -63,4 +63,4 @@ node .local/opensky/bin/opensky-cli.js --provider custom --model gpt-6.1-terra \
 
 ## 致谢和许可
 
-[Opensky](https://github.com/saadkamal/opensky) 使用 MIT 许可，见 [LICENSE.opensky](LICENSE.opensky)。JavaScript 客户端和测试移植自为 [openskydive](https://github.com/wr-web/openskydive) 编写的 Apache-2.0 项目 [MIRIX for Skydive](https://github.com/HUST-AI-HYZ/mirix-for-skydive)，使用 [MIRIX](https://github.com/Mirix-AI/MIRIX) `df4dacd` 的 HTTP 接口。详见 [LICENSE](LICENSE) 和 [NOTICE](NOTICE)。本项目独立开发，并非上游官方版本。
+[Opensky](https://github.com/saadkamal/opensky) 使用 MIT 许可，见 [LICENSE.opensky](LICENSE.opensky)。JavaScript 客户端和测试移植自为 [openskydive](https://github.com/wr-web/openskydive) 编写的 Apache-2.0 项目 [Memory for Skydive](https://github.com/HUST-AI-HYZ/memory-for-skydive)，使用 [MIRIX](https://github.com/Mirix-AI/MIRIX) `df4dacd` 的 HTTP 接口。详见 [LICENSE](LICENSE) 和 [NOTICE](NOTICE)。本项目独立开发，并非上游官方版本。

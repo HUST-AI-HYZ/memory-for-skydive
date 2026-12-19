@@ -97,11 +97,11 @@ index 590291d..e58eb88 100644
      r.add_argument(
 diff --git a/src/freefall/longterm.py b/src/freefall/longterm.py
 new file mode 100644
-index 0000000..406a7d6
+index 0000000..b174431
 --- /dev/null
 +++ b/src/freefall/longterm.py
 @@ -0,0 +1,508 @@
-+"""MIRIX client adapted from mirix-for-skydive, for typed Freefall tasks."""
++"""MIRIX client adapted from memory-for-skydive, for typed Freefall tasks."""
 +from __future__ import annotations
 +
 +import asyncio

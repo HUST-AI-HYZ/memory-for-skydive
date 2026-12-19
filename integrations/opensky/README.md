@@ -63,4 +63,4 @@ The two-day evaluation used disposable XFCE desktops, a simulated calendar and a
 
 ## Credits and licenses
 
-[Opensky](https://github.com/saadkamal/opensky) is MIT licensed; see [LICENSE.opensky](LICENSE.opensky). The JS client and tests adapt the Apache-2.0 [MIRIX for Skydive](https://github.com/HUST-AI-HYZ/mirix-for-skydive) integration for [openskydive](https://github.com/wr-web/openskydive). Tested against the [MIRIX](https://github.com/Mirix-AI/MIRIX) HTTP contract at `df4dacd`. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Independent project, not an official upstream release.
+[Opensky](https://github.com/saadkamal/opensky) is MIT licensed; see [LICENSE.opensky](LICENSE.opensky). The JS client and tests adapt the Apache-2.0 [Memory for Skydive](https://github.com/HUST-AI-HYZ/memory-for-skydive) integration for [openskydive](https://github.com/wr-web/openskydive). Tested against the [MIRIX](https://github.com/Mirix-AI/MIRIX) HTTP contract at `df4dacd`. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Independent project, not an official upstream release.

@@ -1,5 +1,5 @@
-# Modified for MIRIX long-term memory (mirix-for-skydive), 2026.
-"""Adapted from mirix-for-skydive for the Open Skydive WebSocket brain.
+# Modified for MIRIX long-term memory (memory-for-skydive), 2026.
+"""Adapted from memory-for-skydive for the Open Skydive WebSocket brain.
 Enabled by environment variables (all prefixed OPENSKYDIVE_MIRIX_): URL, API_KEY, USER, LLM_BASE_URL, LLM_API_KEY,
 LLM_MODEL, and optionally WRITE (native|lite|allday, default native: see WRITE_MODES), MAX_FRAMES and BATCH (override
 the mode's), BATCH_WAIT (seconds, default 900), ROUTER (cue|always|never, default cue), READ (fast|full), TIME_SHIFT_HOURS.

@@ -59,4 +59,4 @@ cp deskdive.example.toml deskdive.toml
 
 ## 致谢和许可
 
-[DeskDive](https://github.com/lymvista/DeskDive) 由 lymvista 及贡献者开发，采用 MIT OR Apache-2.0，本集成选用 Apache-2.0。见 [LICENSE](LICENSE) 和上游原始 [NOTICE](NOTICE)；安装时保留第三方声明。改动包括可选的文字任务召回、只读工具、任务记录、Python 桥接、脚本和测试。客户端及测试改编自 [MIRIX for Skydive](https://github.com/HUST-AI-HYZ/mirix-for-skydive) 的 Apache-2.0 [openskydive](https://github.com/wr-web/openskydive) 集成，见[原声明](NOTICE.mirix-for-skydive)。[MIRIX](https://github.com/Mirix-AI/MIRIX) 是独立运行的服务。本项目不代表上游官方。
+[DeskDive](https://github.com/lymvista/DeskDive) 由 lymvista 及贡献者开发，采用 MIT OR Apache-2.0，本集成选用 Apache-2.0。见 [LICENSE](LICENSE) 和上游原始 [NOTICE](NOTICE)；安装时保留第三方声明。改动包括可选的文字任务召回、只读工具、任务记录、Python 桥接、脚本和测试。客户端及测试改编自 [Memory for Skydive](https://github.com/HUST-AI-HYZ/memory-for-skydive) 的 Apache-2.0 [openskydive](https://github.com/wr-web/openskydive) 集成，见[原声明](NOTICE.memory-for-skydive)。[MIRIX](https://github.com/Mirix-AI/MIRIX) 是独立运行的服务。本项目不代表上游官方。

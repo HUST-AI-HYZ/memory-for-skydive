@@ -57,4 +57,4 @@ There is no sensitive-window filtering. Recalled text can reappear in answers an
 
 ## Credits
 
-[Freefall](https://github.com/walidboulanouar/freefall) is MIT-licensed; see [LICENSE-Freefall](LICENSE-Freefall). The client and tests adapt [MIRIX for Skydive](https://github.com/HUST-AI-HYZ/mirix-for-skydive) for [openskydive](https://github.com/wr-web/openskydive), Apache-2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). [MIRIX](https://github.com/Mirix-AI/MIRIX) is separate. This integration is independent, not an official upstream release.
+[Freefall](https://github.com/walidboulanouar/freefall) is MIT-licensed; see [LICENSE-Freefall](LICENSE-Freefall). The client and tests adapt [Memory for Skydive](https://github.com/HUST-AI-HYZ/memory-for-skydive) for [openskydive](https://github.com/wr-web/openskydive), Apache-2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). [MIRIX](https://github.com/Mirix-AI/MIRIX) is separate. This integration is independent, not an official upstream release.

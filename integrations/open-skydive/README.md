@@ -71,4 +71,4 @@ Under `OPENSKYDIVE_DATA_DIR` (default `~/.openskydive`), `mirix/<scope>/` is par
 
 ## Credits
 
-[Open Skydive](https://github.com/Anil-matcha/open-skydive) and the original Freefall contributors: MIT, see [LICENSE.upstream](LICENSE.upstream). The client and tests adapt [MIRIX for Skydive](https://github.com/HUST-AI-HYZ/mirix-for-skydive) for the [MIRIX](https://github.com/Mirix-AI/MIRIX) HTTP API. Integration: [Apache-2.0](LICENSE); see [NOTICE](NOTICE). Independent project, not an official release of OpenAI, MIRIX or Open Skydive.
+[Open Skydive](https://github.com/Anil-matcha/open-skydive) and the original Freefall contributors: MIT, see [LICENSE.upstream](LICENSE.upstream). The client and tests adapt [Memory for Skydive](https://github.com/HUST-AI-HYZ/memory-for-skydive) for the [MIRIX](https://github.com/Mirix-AI/MIRIX) HTTP API. Integration: [Apache-2.0](LICENSE); see [NOTICE](NOTICE). Independent project, not an official release of OpenAI, MIRIX or Open Skydive.

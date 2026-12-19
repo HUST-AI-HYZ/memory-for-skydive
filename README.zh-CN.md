@@ -1,8 +1,8 @@
-# MIRIX for Skydive
+# Memory for Skydive
 
 [English](README.md)
 
-这是基于 [MIRIX](https://github.com/Mirix-AI/MIRIX) 的长期记忆插件，适用于 Skydive 风格的桌面智能体。你可以在新会话中询问以前看过或做过的事。Skydive 是 OpenAI 的产品名称。本项目独立开发，并非 OpenAI、MIRIX 或任何上游项目的官方发布。
+Memory for Skydive 为 Skydive 风格的桌面智能体添加长期记忆。它使用 [MIRIX](https://github.com/Mirix-AI/MIRIX) 作为记忆后端，让你可以在新会话中询问以前看过或做过的事。Skydive 是 OpenAI 的产品名称。本项目独立开发，并非 OpenAI、MIRIX 或任何上游项目的官方发布。
 
 ## 支持的智能体
 
@@ -41,8 +41,8 @@
 ## 快速开始：共同准备
 
 ```bash
-git clone --recursive https://github.com/HUST-AI-HYZ/mirix-for-skydive.git
-cd mirix-for-skydive
+git clone --recursive https://github.com/HUST-AI-HYZ/memory-for-skydive.git
+cd memory-for-skydive
 ```
 
 `upstream/` 中的六个 Git 子模块固定在原始上游版本。安装脚本将它们克隆到 `.local/`，仅对副本打补丁。下载 ZIP 或不带 `--recursive` 克隆也可以，安装脚本会从 GitHub 拉取同样的固定版本。
