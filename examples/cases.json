@@ -1,0 +1,145 @@
+[
+  {
+    "id": "c1-screen-fact",
+    "title": "A fact seen on screen yesterday, asked about today",
+    "day1": [
+      {
+        "setup": "Place pages/gpu_pricing.html on the desktop as gpu_pricing.html",
+        "say": "There is a file called gpu_pricing.html on the desktop. Open it in Firefox and tell me the hourly rate for the A100."
+      }
+    ],
+    "day2": [
+      {
+        "say": "Yesterday we looked at the GPU pricing. What is the hourly rate for the H100, and how many free hours does a lab get each month for it?",
+        "expect": [
+          [
+            "2.60"
+          ],
+          [
+            "120"
+          ]
+        ]
+      },
+      {
+        "say": "Open the Mousepad text editor and type good morning.",
+        "expect": [],
+        "expect_no_recall": true
+      }
+    ]
+  },
+  {
+    "id": "c2-spoken-habit",
+    "title": "A habit the user said out loud, applied the next day",
+    "day1": [
+      {
+        "setup": "Create a notes folder inside Documents.",
+        "say": "Open Mousepad, type 'Standup moved to 9:30', and save it as ~/Documents/notes/2026-12-16-standup.md. I always keep my notes in that folder, named with the date first and then a short title, as .md files."
+      }
+    ],
+    "day2": [
+      {
+        "setup": "Create a notes folder inside Documents.",
+        "say": "Write a note that says 'Send the budget sheet to finance' and save it the way I usually save my notes.",
+        "expect": [],
+        "check": "Check Documents/notes for a Markdown file named with today’s date first and a short title."
+      }
+    ]
+  },
+  {
+    "id": "c3-updated-info",
+    "title": "Information that changed during the day: the later version wins",
+    "day1": [
+      {
+        "setup": "Place pages/lab_notice_v1.html on the desktop as lab_notice.html",
+        "say": "Open lab_notice.html on the desktop in Firefox and tell me when and where the group meeting is."
+      },
+      {
+        "setup": "Place pages/lab_notice_v2.html on the desktop as lab_notice.html",
+        "say": "The lab notice was just updated. Reload the page and tell me what changed."
+      }
+    ],
+    "day2": [
+      {
+        "say": "Remind me when and where the group meeting is.",
+        "expect": [
+          [
+            "C110"
+          ],
+          [
+            "Friday"
+          ],
+          [
+            "10"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "c4-cross-app",
+    "title": "Two things seen in two different apps, combined",
+    "day1": [
+      {
+        "setup": "Place pages/workshop_cfp.html on the desktop as workshop_cfp.html",
+        "say": "Open workshop_cfp.html on the desktop in Firefox and tell me when the abstract is due."
+      },
+      {
+        "setup": "Place pages/todo.txt on the desktop as todo.txt",
+        "say": "Open todo.txt on the desktop in Mousepad and read me my list."
+      }
+    ],
+    "day2": [
+      {
+        "say": "For the workshop paper on my to-do list, what is the page limit and when is the full paper due?",
+        "expect": [
+          [
+            "8"
+          ],
+          [
+            "January 16",
+            "Jan 16",
+            "Jan. 16",
+            "1/16"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "c5-screen-beats-memory",
+    "title": "Today's screen disagrees with yesterday's memory: the screen wins",
+    "day1": [
+      {
+        "setup": "Place pages/gpu_pricing.html on the desktop as gpu_pricing.html",
+        "say": "There is a file called gpu_pricing.html on the desktop. Open it in Firefox and tell me the hourly rate for the H100."
+      }
+    ],
+    "day2": [
+      {
+        "setup": "Place pages/gpu_pricing_v2.html on the desktop as gpu_pricing.html",
+        "say": "Open gpu_pricing.html on the desktop in Firefox and tell me the current hourly rate for the H100.",
+        "expect": [
+          [
+            "2.90"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "c6-live-website",
+    "title": "A live public website seen yesterday (answer checked by hand against yesterday's recording)",
+    "day1": [
+      {
+        "say": "Open news.ycombinator.com in Firefox and tell me the title of the top story."
+      }
+    ],
+    "day2": [
+      {
+        "say": "What was the second story on Hacker News when we looked yesterday?",
+        "expect": [],
+        "manual": true
+      }
+    ]
+  }
+]

@@ -1,0 +1,48 @@
+# Configuration and tests
+
+## Local state
+
+Run the scripts from the repository root. Both launchers source `.env` if present; its assignments take precedence over exported variables. Without that file, export the settings yourself. Never put a real credential in `.env.example`. Use HTTPS for non-local endpoints. An existing MIRIX server must accept the writer configuration and support BM25 search.
+
+| Location | Contents |
+| --- | --- |
+| `.local/openskydive`, `.local/mirix` | Pinned Git checkouts created by the respective setups |
+| `.local/server.env`, `.local/credentials/api-key` | Random database, cache and signing secrets; private MIRIX key created by `mirix-server/make_api_key.py` |
+| Docker volumes in the `mirix-for-skydive` Compose project | PostgreSQL, Redis and MIRIX data, retained across `down` |
+| `~/.openskydive` | Agent history, `longterm_spool`, `longterm_brief.json` and `longterm_log.jsonl`, including recalled text |
+| `~/.mirix-watch` | Pending screenshots in `spool`, `brief.json` and `watch_log.jsonl` |
+
+Protect and back up credentials together with the data they unlock. The bundled server uses upstream container names and loopback ports 8531, 5432 and 6379. Don't run a second copy alongside it. The Compose override disables embedding builds. With the optional patch, `MIRIX_SEARCH_CONTENT_CHARS` in `mirix-server/override.yml` controls resource text in `/memory/search` responses, not stored data. The panel may further clip individual fields. No other MIRIX source changes are made.
+
+The launchers use `MIRIX_USER` and, for watch-along, `WATCH_USER` (defaults to `MIRIX_USER` with `-watch` appended). These are memory namespaces, not access controls. **Use a different local state directory for each identity or server** (`OPENSKYDIVE_HOME` or `WATCH_DIR`): old queues and cached results aren't partitioned by user. Let queues drain before changing settings. Both clients initialize with `update_agents=false`; changing model fields does not reconfigure existing MIRIX agents. Use a fresh MIRIX client when switching writers.
+
+## Built-in version
+
+Set `WRITE` in `.env`:
+
+| Mode | Frames per task | When queued work is sent |
+| --- | ---: | --- |
+| `native` (default) | Up to 8 | One task at a time |
+| `lite` | Up to 3 | One task at a time; first, middle and last frames when available |
+| `allday` | Up to 8 | Four tasks together or after `BATCH_WAIT` seconds (default 900) |
+
+The worker retries on failure. Pending tasks contribute requests and outcomes to recall before full indexing. New notes bypass batching. `OPENSKYDIVE_MIRIX_MAX_FRAMES` and `OPENSKYDIVE_MIRIX_BATCH` override the mode limits.
+
+`ROUTER=cue` recognizes English and Chinese references to earlier work. `always` and `never` override automatic recall, not the model's ability to request up to two explicit recalls. `READ=fast` searches the query and up to six terms separately, ranks repeated hits first and uses a locally refreshed profile and recent events. `READ=full` adds MIRIX retrieval to the foreground. Background refresh can itself use the model.
+
+The patch adds confirmation checks for destructive commands, file deletion shortcuts and overwrite/discard labels. Recalled text is marked as a record, not an instruction. These checks are not a sandbox. On macOS, use the console or Ctrl-C rather than relying on a global stop shortcut.
+
+## Watch-along
+
+`watch.sh` starts `native/mirix_watch.py`. `WATCH_EVERY=4`, `WATCH_BATCH=6`, `WATCH_FLUSH=45` and `WATCH_DIFF=4.0` set the sampling interval in seconds, frame limit, partial-batch age in seconds and image-change threshold. `WATCH_GAP` throttles new batches, not retries. `WATCH_DAILY_MAX=0` removes the cap. `WATCH_SKIP` replaces the case-insensitive foreground regex; Linux checks the window title, macOS also checks the app. `PANEL_PORT` changes the port; update the custom instructions too. Visit `http://127.0.0.1:29990/status` for capture and queue counters. Do not expose the panel to the network.
+
+## Tests
+
+After `./setup.sh`, run the upstream suite from its checkout and the integration tests from this repository:
+
+```bash
+(cd .local/openskydive && ../../.venv/bin/python -m pytest)
+.venv/bin/python -m pytest -q tests
+```
+
+For a fresh offline install, set `OPENSKYDIVE_SRC` to a trusted local Git checkout containing `8d673ee` and run `OFFLINE=1 ./setup.sh`. This uses system site packages and disables downloads; preinstall setuptools (68+), wheel, aiohttp, Pillow, mss, NumPy and pytest for Python 3.11. `OPENSKYDIVE_SRC` also works without `OFFLINE` when only the Git checkout is local.

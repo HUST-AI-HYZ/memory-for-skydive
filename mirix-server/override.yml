@@ -1,0 +1,18 @@
+services:
+  mirix_db:
+    volumes:
+      - database:/var/lib/postgresql/data
+  redis:
+    volumes:
+      - cache:/data
+  mirix_api:
+    image: mirix-for-skydive:df4dacd
+    volumes:
+      - memory:/app/data
+    environment:
+      BUILD_EMBEDDINGS_FOR_MEMORY: "false"
+      MIRIX_SEARCH_CONTENT_CHARS: "6000"
+volumes:
+  database:
+  cache:
+  memory:

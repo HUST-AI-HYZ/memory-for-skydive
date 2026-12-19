@@ -1,0 +1,6 @@
+[submodule "MIRIX"]
+	path = upstream/MIRIX
+	url = https://github.com/Mirix-AI/MIRIX.git
+[submodule "openskydive"]
+	path = upstream/openskydive
+	url = https://github.com/wr-web/openskydive.git

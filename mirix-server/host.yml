@@ -1,0 +1,4 @@
+services:
+  mirix_api:
+    extra_hosts:
+      - host.docker.internal:host-gateway
