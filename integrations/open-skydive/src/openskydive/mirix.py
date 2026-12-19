@@ -33,9 +33,20 @@ def task_events(brain, result):
     return events
 
 
-async def run_with_memory(memory, brain, task):
-    started = time.time()
-    session = uuid.uuid4().hex
+POLL_SECONDS = 2.0
+FINAL_TIMEOUT = 1.0
+
+
+async def _sample_screen(ring, observe, after):
+    while True:
+        await asyncio.sleep(POLL_SECONDS)
+        frame = ring.newest()
+        if frame is not None and frame.seq > after:
+            observe(frame.jpeg)
+            after = frame.seq
+
+
+async def _recall(memory, brain, task):
     if route(task, memory.router).recall:
         try:
             async with asyncio.timeout(12):
@@ -48,9 +59,29 @@ async def run_with_memory(memory, brain, task):
                 brain.hints.append(hint)
         except TimeoutError:
             memory._log("recall", seconds=12, error="timeout", chars=0)
-    brain.observe_image = partial(memory.observe, session)
+
+
+async def run_with_memory(memory, brain, task):
+    started = time.time()
+    session = uuid.uuid4().hex
+    ring = brain.ring
+    initial = ring.seq
+    observe = partial(memory.observe, session)
+    brain.observe_image = observe
     try:
-        result = await brain.run(task)
+        sampler = asyncio.create_task(_sample_screen(ring, observe, initial))
+        try:
+            await _recall(memory, brain, task)
+            result = await brain.run(task)
+            finished = ring.seq
+        finally:
+            sampler.cancel()
+            await asyncio.gather(sampler, return_exceptions=True)
+        frame = await ring.wait_for(lambda candidate: candidate.seq > finished, FINAL_TIMEOUT)
+        if frame is None:
+            frame = ring.newest()
+        if frame is not None and frame.seq > initial:
+            observe(frame.jpeg, final=True)
         try:
             memory.submit_session(
                 session_id=session,

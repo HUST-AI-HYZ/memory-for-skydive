@@ -21,31 +21,31 @@ The judge required final status `done` on day two and at least one case-insensit
 
 These are small, repeated synthetic tasks, not general success rates. Substring checks can accept incomplete answers. The environments, state models and input paths differ between agents. None of these results measures watch-along.
 
-Freefall and Open Skydive send only frames their planners used. If content changes or another window covers it after the planner looks, MIRIX may miss the change or the obscured content. DeskDive and opensky also send screenshots taken after each task, and opensky takes additional screenshots during the task. Even these samples can miss brief changes, and processed writes do not guarantee accurate extraction.
+All four integrations can send MIRIX screenshots the planner never saw, including unrelated windows. Freefall, opensky and Open Skydive sample about every two seconds during eligible tasks and seek a fresh frame at completion. DeskDive adds a completion capture on Linux X11 without periodic sampling. Brief views can fall between samples, selection can omit frames, and slow repaints can arrive too late. A processed write does not guarantee accurate extraction. These comparisons against upstream do not isolate the effect of extra screenshots.
 
 ## Software checks
 
-Counts are **passed / failed / skipped or ignored**. The four new integrations use the engineering reports for the shipped code: Freefall and Open Skydive kept their original code and checks; DeskDive and opensky reran checks after capture changes. Test-only port guards constrained local mock listeners without editing upstream suites. For wr-web/openskydive, before and after are release checks on Linux with Python 3.11, development dependencies and a clean environment, not measurements from the earlier desktop batches.
+Counts are **passed / failed / skipped or ignored**. For the four new integrations, the engineering reports compare unmodified and patched upstream suites (G2) and test the integration separately (G3). The table uses the checks from each reported desktop round, before any subsequent packaging-only tests. Test-only port guards constrained local mock listeners without editing upstream suites. For wr-web/openskydive, before and after are release checks on Linux with Python 3.11, development dependencies and a clean environment, not measurements from the earlier desktop batches.
 
 | Agent and upstream suite | Before | After | Packaged integration tests |
 |---|---:|---:|---:|
-| Freefall, Python brain | 5,205 / 1 / 50 | 5,205 / 1 / 50 | 32 / 0 / 0 |
+| Freefall, Python brain | 5,206 / 0 / 50 | 5,206 / 0 / 50 | 36 / 0 / 0 |
 | DeskDive, Rust default | 1,030 / 0 / 5 | 1,030 / 0 / 5 | 26 / 0 / 0 |
 | DeskDive, Rust Wayland feature | 1,087 / 0 / 5 | 1,087 / 0 / 5 | Same bridge suite |
 | opensky, `npm run check` | 846 / 0 / 4 | 846 / 0 / 4 | 28 / 0 / 0 |
-| Open Skydive, Python | 1,005 / 0 / 34 | 1,005 / 0 / 34 | 32 / 0 / 0 |
+| Open Skydive, Python | 1,005 / 0 / 34 | 1,005 / 0 / 34 | 37 / 0 / 0 |
 | Open Skydive, Rust workspace | 108 / 0 / 0 | 108 / 0 / 0 | Same Python integration suite |
 | wr-web/openskydive, Python | 567 / 0 / 60 | 567 / 0 / 60 | 58 / 0 / 0 |
 
 The MIRIX server reference is `df4dacd7f8f5f27404da806c9aadbb5bd3514454`. The per-agent notes summarize observed failure mechanisms, not causal estimates. No scored failure in the four final matrices was identified as a confirmed integration defect.
 
-## Freefall — round 2
+## Freefall — round 3
 
 [walidboulanouar/freefall](../integrations/freefall/README.md) · `67d375713405aab12cea4bc5eadab121d822af71` · **20/20 MIRIX, 0/20 base**
 
-The Python executor used a test-only X11/xdotool backend; the stock Linux headless Rust client refuses Drive. The task store persisted, but its summary drops completed work. The simulated user approved 265 prompts, including planner pauses. The one upstream failure in each tree was a permission test: the privileged runner could write to a mode-0500 directory. All nine tests in that file passed as an unprivileged user in both trees; the table retains the original counts.
+Both arms used the typed Python planner and live executor with a test-only X11/xdotool input adapter, not native Linux Drive. The task database persisted across days. Limits were ten turns, 2,400 tokens per turn and 300 seconds per task plus rate-limit backoff. The simulator approved all 238 prompts (157 base, 81 MIRIX), including four planner pauses. The upstream counts are from full unprivileged foreground runs in writable copies; earlier runs hit ownership, permission, signal and timing issues.
 
-Base had 11 agent failures (wrong source, save choices or turn exhaustion) and nine task failures (missing prior facts). One MIRIX c4 trial ran out of turns after opening the list on day one but passed day two. Writes sometimes needed retries. Cue-based recall has no model-requested fallback.
+All 60 day-one tasks returned `done`. Base had 11 agent failures (wrong pricing source, save choices or turn exhaustion) and nine task failures (reported missing context). Neither the harness nor the integration accounted for a scored failure. All 55 writes were processed, one after a retry. Of 225 JPEGs sent, 100 differed byte-for-byte from every planner input for that task, including a view of a saved note after the planner last saw a blank editor.
 
 ## DeskDive — round 2
 
@@ -63,13 +63,13 @@ Both arms kept one native Linux X11 CLI process across both days. In-process con
 
 All five MIRIX price and quota answers were correct. The one failure was the unrelated editor follow-up (`Unsupported app`, not `done`). Of 14 base failures, nine were attributed to agent behavior (missing price or workshop facts, interrupted save) and five involved both the agent and environment (an unavailable notes app). The software checks also included 66 passing targeted CLI/capture tests; the four upstream skips were platform or media dependencies.
 
-## Open Skydive — round 2
+## Open Skydive — round 3
 
-[Anil-matcha/open-skydive](../integrations/open-skydive/README.md) · `ccca46659947037fbd21566807e83c683329b83c` · **18/20 MIRIX, 0/20 base**
+[Anil-matcha/open-skydive](../integrations/open-skydive/README.md) · `ccca46659947037fbd21566807e83c683329b83c` · **20/20 MIRIX, 0/20 base**
 
-The stock headless client refuses Drive. A test-only Rust host used the upstream Linux X11 library, an allowlisted launcher and explicit consent. It approved 147 confirmations, all on day two of c2. Input monitoring and hard guards remained active. The brain restarted daily with the same data directory, but the default task store is in memory. Rust checks include a conditional Xvfb fixture that can return early.
+A test-only Rust host used upstream Linux X11 Drive with a client frame every 250 ms. Limits were 20 turns, 1,800 tokens per turn and 300 active seconds per task. The host approved all 152 confirmations (105 base, 47 MIRIX) through the normal confirmation path, with monitors and hard guards active. All were on day two: 151 in c2 and one in the c1 edit. Rust counts include a conditional fixture that can return early.
 
-The 20 base failures involved wrong pricing sources, save choices, missing context or execution errors. In MIRIX c2, the agent saved the correct file but stopped after a stale target and modifier-key error. In c4, a day-one session ended without a final result for the second task; no second write was queued. It counted as a crash, with no replacement. The trigger is unknown, not an established MIRIX request failure.
+All 40 attempts reached both days without crashes or timeouts. All 20 base failures were attributed to the agent: wrong pricing sources, save errors, missing context or failed frame mapping. Two MIRIX passes had day-one issues: an unverified save and a stopped task that never opened the list. All 55 writes were processed despite 19 HTTP 500 responses on 13 writes. Of 209 JPEGs sent, 62 were absent from that task’s planner inputs, including a Save As path. At completion the bridge waits up to one second for a newer client frame, then uses the latest in-task frame if available.
 
 ## wr-web/openskydive — earlier protocol
 

@@ -6,7 +6,7 @@ Add opt-in long-term memory to the Python WebSocket brain in [Open Skydive](http
 
 **Scope:** direct typed, model-planned tasks in **Drive** with **screen** capture. Use the macOS app with a separately started brain, or another compatible client with real Drive consent. The pinned Linux/Windows headless binaries and shared desktop window do **not** offer Drive. The Linux evaluation used a test-only host for upstream's X11 library, not shipped here. This patch does not unlock Drive or change approvals.
 
-**Test conditions:** The second Linux evaluation used fresh Xvfb/XFCE desktops with simulated dates in both the desktop and brain. A test client answered the upstream confirmation requests with approval in both arms, including prompts triggered by “Send” in quoted note text. The default headless policy denies these requests. Approval does not override a stale target or missing frame mapping, and an interrupted task without a final result may not be written to memory. Use a supervised, interactive client on a real desktop; the integration neither grants approval nor changes the clock.
+**Test conditions:** The round-three Linux evaluation used fresh Xvfb/XFCE desktops with simulated dates in both the desktop and brain. A test client answered the upstream confirmation requests with approval in both arms, including prompts triggered by “Send” in quoted note text. The default headless policy denies these requests. Approval does not override a stale target or missing frame mapping, and an interrupted task without a final result may not be written to memory. Use a supervised, interactive client on a real desktop; the integration neither grants approval nor changes the clock.
 
 ## Setup
 
@@ -51,20 +51,21 @@ Prefix every name with `OPENSKYDIVE_MIRIX_`.
 | --- | --- | --- |
 | `ROUTER` | `cue` | English/Chinese past references, habits and personal questions; `always` or `never` overrides reads, not writes. |
 | `READ` | `fast` | BM25 plus local profile/recent episodes. `full` also requests foreground conversation retrieval. |
-| `WRITE` | `native` | Per task, up to six distinct JPEGs. `lite` keeps up to three. `allday` groups four tasks, up to six frames each. |
-| `MAX_FRAMES`, `BATCH`, `BATCH_WAIT` | mode defaults, 900 seconds | Positive frame and task limits override the mode; wait bounds a partial batch. |
+| `WRITE` | `native` | Per task, up to six distinct JPEGs. `lite` keeps up to three. `allday` groups four tasks with at most six images across the whole write. |
+| `MAX_FRAMES`, `BATCH`, `BATCH_WAIT` | mode defaults, 900 seconds | Positive frame and task limits override the mode (hard ceiling: six frames per write); wait bounds a partial batch. |
 | `TIME_SHIFT_HOURS` | `0` | Test-only timestamp offset. Does not change the OS clock. |
 
 ## How it works and limitations
 
 - The server owns one writer. It initializes with `update_agents=false`; the writer endpoint must be reachable **from MIRIX**. Changing environment values does not reconfigure existing server agents.
 - A routed task searches the request and up to six identifying terms separately, ranks hits by how many searches returned them and deduplicates. Cached profile, recent episodes and pending outcomes can contribute. The result is fenced as untrusted data in the existing private hints, excluded from logged prompt context. A failed or slow read (12 s guard) lets planning proceed without memory. Cues can miss context. No new `recall` command or change to the wire grammar.
-- The agent samples planner images, not an always-on screen feed. A returned task result, including a denial, queues the request, command outcomes, reply and sampled frames. The disk worker retries `add_sync` with backoff and refreshes the local brief. Abrupt cancellation before a result can lose that task. Retries are not exactly-once. Restart with the same configuration to resume pending files; let writes finish before switching credentials. Do not run two writers over one queue.
+- Only during an eligible task, the brain samples the client's normal full-screen stream every two seconds alongside planner images. When the planner returns it waits up to one second for the next screen frame. If the stream stalls, it uses the latest in-task frame if available. No second capture service runs on the brain host. Sampling stops on return or cancellation; nothing is sampled for MIRIX between tasks or when disabled.
+- It drops byte-identical JPEGs and selects an ordered spread across the distinct observations, including the final screen when available. Short-lived content can still be missed; even a small visual change can produce a different JPEG. A returned task result, including a denial, queues the request, command outcomes, reply and sampled frames. The disk worker retries `add_sync` with backoff and refreshes the local brief. Abrupt cancellation before a result can lose that task. Retries are not exactly-once. Restart with the same configuration to resume pending files; let writes finish before switching credentials. Do not run two writers over one queue.
 - Not hooked: standalone `openskydive run`, instant shortcuts, app-only capture, Background, Guide, dry runs, replay, MCP tasks, voice or Live. Nothing here is a sandbox. Recall can be incomplete, outdated or malicious; verify sensitive decisions independently.
 
 ## Data and privacy
 
-**Opting in sends whole planner frames, typed text, actions and replies to MIRIX and its configured writer.** The writer key is sent to MIRIX at initialization. Recalled content goes to the planner. Do not use on sensitive desktops. Use a dedicated trusted server/client and a single-user brain: a user ID is not authentication, and other clients able to connect to this brain could access the same memory. Keep the WebSocket local and protect the host.
+**Opting in sends more screen content to MIRIX and its configured writer than the planner sees.** Full-screen samples between planner turns and at task completion can expose unrelated windows or notifications. Selected screenshots, typed text, actions and replies leave the device. The writer key is sent to MIRIX at initialization. Recalled content goes to the planner. Do not use on sensitive desktops. Use a dedicated trusted server/client and a single-user brain: a user ID is not authentication, and other clients able to connect to this brain could access the same memory. Keep the WebSocket local and protect the host.
 
 Under `OPENSKYDIVE_DATA_DIR` (default `~/.openskydive`), `mirix/<scope>/` is partitioned by server URL, user and client key. `longterm_spool/` contains plaintext pending tasks and images; `longterm_brief.json` caches records and `longterm_log.jsonl` reports timing/counts and errors. Upstream logs or generated replies may still contain private information. Protect local files. Disabling or removing local state does not delete server data.
 

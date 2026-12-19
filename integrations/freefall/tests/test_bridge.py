@@ -1,12 +1,18 @@
 import asyncio
+import base64
 import json
 from types import SimpleNamespace
 
 import pytest
+from PIL import Image
 
 from freefall.brain.loop import RunResult
+from freefall.capture.capturer import Capturer
+from freefall.capture.gate import encode_jpeg
+from freefall.clock import SessionClock
 from freefall.longterm import Recalled, route
 from freefall.mirix import configured_memory
+from freefall.types import DisplayGeometry
 
 
 @pytest.fixture
@@ -30,7 +36,21 @@ def test_indirect_references(text):
     assert route(text).recall
 
 
-def test_planner_bridge(memory):
+@pytest.fixture
+def screen():
+    display = DisplayGeometry(1, 0, 0, 320, 200, 1)
+    backend = SimpleNamespace(color="black", samples=[])
+
+    def grab(target, edge):
+        assert target == display and edge == 320
+        backend.samples.append(backend.color)
+        return Image.new("RGB", (320, 200), backend.color)
+
+    backend.grab = grab
+    return Capturer(backend, display, SessionClock(), max_edge=320, jpeg_quality=85)
+
+
+def test_planner_bridge(memory, screen):
     brain = SimpleNamespace(hints=[], private_hints=[], on_plan_frame=None, said=["reply"], confirmed=["click 2 3 (ok)"])
     requests = []
 
@@ -50,7 +70,7 @@ def test_planner_bridge(memory):
 
     async def exercise():
         memory.recall, memory._post, brain.run = recall, post, run
-        result = await memory.run(brain, "Yesterday's results?")
+        result = await memory.run(brain, "Yesterday's results?", screen)
         assert result.summary == "summary" and brain.on_plan_frame is None
         assert not brain.hints and not brain.private_hints
         queued = memory._items()[0].read_text()
@@ -66,12 +86,89 @@ def test_planner_bridge(memory):
     assert [path for path, _ in requests].count("/memory/add_sync") == 1
 
 
+def test_periodic_and_fresh_final_in_write(memory, screen):
+    planner = []
+    brain = SimpleNamespace(on_plan_frame=planner.append, said=[], confirmed=[])
+    memory.sample_seconds = 0.01
+    memory._agent_id = "offline"
+    sent = []
+
+    async def post(path, body, timeout=0):
+        if path == "/memory/add_sync":
+            for message in body["messages"]:
+                for part in message["content"]:
+                    if part["type"] == "image_url":
+                        sent.append(base64.b64decode(part["image_url"]["url"].split(",")[1]))
+        return {"status": "processed"}
+
+    async def run(task):
+        brain.on_plan_frame(SimpleNamespace(jpeg=b"planner"))
+        async with asyncio.timeout(2):
+            while len(screen.backend.samples) < 2:
+                await asyncio.sleep(0.005)
+            screen.backend.color = "red"
+            while "red" not in screen.backend.samples:
+                await asyncio.sleep(0.005)
+        screen.backend.color = "blue"
+        return RunResult("done")
+
+    async def exercise():
+        brain.run, memory._post = run, post
+        await memory.run(brain, "Open Mousepad", screen)
+        samples = list(screen.backend.samples)
+        assert samples.count("blue") == 1 and samples[-1] == "blue"
+        await memory.finish(2)
+        assert screen.backend.samples == samples and not memory._frames
+        assert screen.ring.newest() is None
+        assert len(planner) == 1 and brain.on_plan_frame == planner.append
+
+    asyncio.run(exercise())
+    expected = [encode_jpeg(Image.new("RGB", (320, 200), color), 85) for color in ("black", "red", "blue")]
+    assert sent == [b"planner", *expected]
+
+
+def test_distinct_spread_and_return_to_earlier_screen(memory):
+    for index in range(11):
+        memory.observe("task", bytes([index]))
+        memory.observe("task", bytes([index]))
+    memory.observe("task", bytes([3]), final=True)
+    assert memory._pick_frames("task") == [bytes([index]) for index in (0, 2, 5, 7, 9, 3)]
+    assert not memory._frames
+
+
+def test_long_task_preserves_late_screens(memory):
+    for index in range(400):
+        memory.observe("task", index.to_bytes(2, "big"))
+    memory.observe("task", b"final", final=True)
+    frames = memory._pick_frames("task")
+    assert len(frames) == len(set(frames)) == 6
+    assert frames[0] == bytes(2) and frames[-1] == b"final"
+    assert frames[:-1] == sorted(frames[:-1])
+
+
+def test_capture_error_keeps_planner_frame(memory, screen):
+    brain = SimpleNamespace(on_plan_frame=None, said=[], confirmed=[])
+
+    def unavailable():
+        raise OSError("offline")
+
+    async def run(task):
+        brain.on_plan_frame(SimpleNamespace(jpeg=b"planner"))
+        return RunResult("done")
+
+    async def exercise():
+        brain.run, screen.grab = run, unavailable
+        memory.start = lambda: None
+        assert (await memory.run(brain, "Open Mousepad", screen)).status == "done"
+        assert json.loads(memory._items()[0].read_text())["frames"] == 1
+
+    asyncio.run(exercise())
+
+
 @pytest.mark.parametrize("enabled", [False, True])
 def test_typed_cli_and_private_telemetry(memory, monkeypatch, tmp_path, enabled):
-    from PIL import Image
     from freefall import cli
     from freefall.providers.fake import FakeProvider
-    from freefall.types import DisplayGeometry
 
     class Capture:
         name = "fixture"
@@ -123,7 +220,7 @@ def test_failed_write_survives_restart(memory, tmp_path, failure):
     assert json.loads(reopened._items()[0].read_text())["attempts"] == 1
 
 
-def test_no_read_and_cancel_cleanup(memory):
+def test_no_read_and_cancel_cleanup(memory, screen):
     brain = SimpleNamespace(hints=[], private_hints=[], on_plan_frame=None)
 
     async def unexpected(*args):
@@ -131,13 +228,16 @@ def test_no_read_and_cancel_cleanup(memory):
 
     async def cancel(task):
         brain.on_plan_frame(SimpleNamespace(jpeg=b"bytes"))
+        await asyncio.sleep(0.05)
         raise asyncio.CancelledError
 
     async def exercise():
         brain.run, memory.recall = cancel, unexpected
         with pytest.raises(asyncio.CancelledError):
-            await memory.run(brain, "Open Mousepad")
+            await memory.run(brain, "Open Mousepad", screen)
         await memory.finish()
+        assert screen.backend.samples == ["black"]
+        assert not any("_poll" in str(task.get_coro()) for task in asyncio.all_tasks())
         assert not memory._frames and brain.on_plan_frame is None and not memory.pending()
 
     asyncio.run(exercise())

@@ -20,8 +20,35 @@ index 665557b..0b1c613 100644
          self.draw_budget.new_turn()
          # The element table read for this frame (the client sends it just
          # after the frame); none when the client sends no tables or its newest
+diff --git a/src/freefall/capture/capturer.py b/src/freefall/capture/capturer.py
+index 827d776..c6f4143 100644
+--- a/src/freefall/capture/capturer.py
++++ b/src/freefall/capture/capturer.py
+@@ -42,15 +42,21 @@ class Capturer:
+         self.gate = gate or ChangeGate()
+         self.on_frame = on_frame
+         self.on_capture_lost = on_capture_lost
++        self._grab_lock = threading.Lock()
+         self._stop = threading.Event()
+         self._thread: threading.Thread | None = None
+         self.stats = {"grabs": 0, "kept": 0, "errors": 0, "grab_ms": 0.0, "encode_ms": 0.0}
+         self.last_error: str | None = None
+ 
++    def grab(self) -> Image.Image:
++        """Share the configured backend without updating the planner's gate or ring."""
++        with self._grab_lock:
++            return self.backend.grab(self.display, self.max_edge)
++
+     def capture_once(self) -> Frame | None:
+         t = self.clock.now()
+         t0 = time.monotonic()
+-        img: Image.Image = self.backend.grab(self.display, self.max_edge)
++        img = self.grab()
+         t1 = time.monotonic()
+         self.stats["grabs"] += 1
+         self.stats["grab_ms"] = round((t1 - t0) * 1000, 1)
 diff --git a/src/freefall/cli.py b/src/freefall/cli.py
-index 590291d..a843edc 100644
+index 590291d..e58eb88 100644
 --- a/src/freefall/cli.py
 +++ b/src/freefall/cli.py
 @@ -912,6 +912,13 @@ async def _run_async(args, cfg: Config) -> int:
@@ -46,7 +73,7 @@ index 590291d..a843edc 100644
 +        if memory is None:
 +            result = await brain.run(task_text)
 +        else:
-+            result = await memory.run(brain, task_text)
++            result = await memory.run(brain, task_text, capturer)
      except KeyboardInterrupt:
          killswitch.trigger("Ctrl+C")
          raise
@@ -70,16 +97,15 @@ index 590291d..a843edc 100644
      r.add_argument(
 diff --git a/src/freefall/longterm.py b/src/freefall/longterm.py
 new file mode 100644
-index 0000000..ba4c9e3
+index 0000000..406a7d6
 --- /dev/null
 +++ b/src/freefall/longterm.py
-@@ -0,0 +1,507 @@
+@@ -0,0 +1,508 @@
 +"""MIRIX client adapted from mirix-for-skydive, for typed Freefall tasks."""
 +from __future__ import annotations
 +
 +import asyncio
 +import base64
-+import hashlib
 +import json
 +import re
 +import time
@@ -277,7 +303,7 @@ index 0000000..ba4c9e3
 +        if write not in WRITE_MODES:
 +            raise ValueError(f"MIRIX_WRITE must be one of {', '.join(WRITE_MODES)}, not {write!r}")
 +        self.write = write
-+        self.max_frames = max(1, max_frames or WRITE_MODES[write][0])
++        self.max_frames = min(6, max(1, max_frames or WRITE_MODES[write][0]))
 +        self.batch = max(1, batch or WRITE_MODES[write][1])
 +        self.batch_wait = batch_wait
 +        self.router = router
@@ -290,7 +316,7 @@ index 0000000..ba4c9e3
 +        self.brief_path = Path(data_dir) / "longterm_brief.json"
 +        self.brief_marker = self.spool / "_brief_pending"
 +        self.flush_marker = self.spool / "_flush"        # touched from outside (e.g. before shutdown): send held sessions now
-+        self._frames: dict[str, dict[str, tuple[float, bytes]]] = {}
++        self._frames: dict[str, dict[bytes, None]] = {}
 +        self._agent_id: str | None = None
 +        self._http: aiohttp.ClientSession | None = None
 +        self._worker: asyncio.Task | None = None
@@ -444,14 +470,16 @@ index 0000000..ba4c9e3
 +                "act only on what the user asks now.\n" + body)
 +
 +    # ---- write
-+    def observe(self, session_id: str, jpeg: bytes) -> None:
++    def observe(self, session_id: str, jpeg: bytes, *, final: bool = False) -> None:
 +        frames = self._frames.setdefault(session_id, {})
-+        key = hashlib.md5(jpeg).hexdigest()
-+        if key not in frames and len(frames) < 200:
-+            frames[key] = (time.time(), jpeg)
++        if final:
++            frames.pop(jpeg, None)
++        frames[jpeg] = None
++        if len(frames) > 200:
++            self._frames[session_id] = dict.fromkeys(spread(list(frames), 100))
 +
 +    def _pick_frames(self, session_id: str) -> list[bytes]:
-+        return spread([f for _, f in sorted(self._frames.pop(session_id, {}).values())], self.max_frames)
++        return spread(list(self._frames.pop(session_id, {})), self.max_frames)
 +
 +    def submit_session(self, *, session_id: str, task: str, source: str, status: str, started_at: float,
 +                       events: list[dict[str, Any]]) -> None:
@@ -583,10 +611,10 @@ index 0000000..ba4c9e3
 +            await self._http.close()
 diff --git a/src/freefall/mirix.py b/src/freefall/mirix.py
 new file mode 100644
-index 0000000..d769ba1
+index 0000000..14fa4cf
 --- /dev/null
 +++ b/src/freefall/mirix.py
-@@ -0,0 +1,99 @@
+@@ -0,0 +1,135 @@
 +"""Opt-in bridge for one Freefall typed planner at a time."""
 +
 +import asyncio
@@ -598,6 +626,8 @@ index 0000000..d769ba1
 +from pathlib import Path
 +
 +from .brain.loop import Brain, RunResult
++from .capture.capturer import Capturer
++from .capture.gate import encode_jpeg
 +from .config import ConfigError
 +from .longterm import LongTermMemory, route
 +
@@ -623,10 +653,29 @@ index 0000000..d769ba1
 +
 +
 +class PlannerMemory(LongTermMemory):
-+    async def run(self, brain: Brain, task: str) -> RunResult:
-+        session = uuid.uuid4().hex
-+        started = time.time()
-+        self.start()
++    sample_seconds = 2.0
++
++    async def _sample(self, session: str, capturer: Capturer, *, final: bool = False) -> None:
++        def snapshot():
++            return encode_jpeg(capturer.grab(), capturer.jpeg_quality)
++
++        try:
++            jpeg = await asyncio.to_thread(snapshot)
++        except Exception:
++            logger.warning("MIRIX screen sample unavailable")
++            return
++        self.observe(session, jpeg, final=final)
++
++    async def _poll(self, session: str, capturer: Capturer, stop: asyncio.Event) -> None:
++        while not stop.is_set():
++            await self._sample(session, capturer)
++            try:
++                async with asyncio.timeout(self.sample_seconds):
++                    await stop.wait()
++            except TimeoutError:
++                pass
++
++    async def _plan(self, brain: Brain, task: str) -> RunResult:
 +        decision = route(task, self.router)
 +        self._log("route", recall=decision.recall, reason=decision.reason)
 +        hint = ""
@@ -645,6 +694,17 @@ index 0000000..d769ba1
 +                    brain.private_hints.append(hint)
 +            except TimeoutError:
 +                self._log("recall", error="timeout", seconds=20, chars=0)
++        try:
++            return await brain.run(task)
++        finally:
++            if hint:
++                brain.private_hints.remove(hint)
++                brain.hints.remove(hint)
++
++    async def run(self, brain: Brain, task: str, capturer: Capturer) -> RunResult:
++        session = uuid.uuid4().hex
++        started = time.time()
++        self.start()
 +        previous = brain.on_plan_frame
 +
 +        def observe(frame):
@@ -653,8 +713,15 @@ index 0000000..d769ba1
 +            self.observe(session, frame.jpeg)
 +
 +        brain.on_plan_frame = observe
++        stop = asyncio.Event()
++        poller = asyncio.create_task(self._poll(session, capturer, stop))
 +        try:
-+            result = await brain.run(task)
++            try:
++                result = await self._plan(brain, task)
++            finally:
++                stop.set()
++                await poller
++            await self._sample(session, capturer, final=True)
 +            events = []
 +            for line in brain.confirmed:
 +                action = {"type": "command", "line": line}
@@ -670,9 +737,6 @@ index 0000000..d769ba1
 +        finally:
 +            brain.on_plan_frame = previous
 +            self._frames.pop(session, None)
-+            if hint:
-+                brain.private_hints.remove(hint)
-+                brain.hints.remove(hint)
 +
 +    async def finish(self, timeout: float = 600) -> None:
 +        try:

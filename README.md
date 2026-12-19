@@ -26,10 +26,10 @@ Passes per case (**MIRIX / base**), out of five runs each. The earlier protocol 
 | walidboulanouar/freefall @67d3757 | 5/0 | 5/0 | 5/0 | 5/0 | 20/20 | 0/20 |
 | lymvista/DeskDive @e7af275 | 5/0 | 5/0 | 5/0 | 5/0 | 20/20 | 0/20 |
 | saadkamal/opensky @4c1b65e | 4/0 | 5/1 | 5/5 | 5/0 | 19/20 | 6/20 |
-| Anil-matcha/open-skydive @ccca466 | 5/0 | 4/0 | 5/0 | 4/0 | 18/20 | 0/20 |
+| Anil-matcha/open-skydive @ccca466 | 5/0 | 5/0 | 5/0 | 5/0 | 20/20 | 0/20 |
 | wr-web/openskydive @8d673ee (earlier protocol) | 5 | 5 | 5 | 5 | 20/20 | 0/4 (one base run per case) |
 
-[^capture]: DeskDive and opensky also send screenshots taken after each task. opensky takes additional screenshots during the task. Freefall and Open Skydive send only frames their planners used, so they can miss content that changed or was covered after the planner looked.
+[^capture]: With MIRIX enabled, Freefall, opensky and Open Skydive sample the screen about every two seconds during eligible tasks. All three also try to get a fresh frame at completion. DeskDive adds a completion screenshot on Linux X11 after a 500 ms repaint delay, without periodic sampling. Each sends at most six distinct frames per write.
 
 **How we tested.** On December 19, 2026, each new integration ran four [typed cases](examples/cases.json) (40 runs per agent). Base was the pinned agent with its default state retained across days; the other arm added MIRIX. Both used `gpt-6.1-terra`; the writer was `gpt-6-luna`. Each matrix used one frozen harness, fresh Linux Xvfb/XFCE desktops per day, simulated December 16–17 dates and a simulated user approving every confirmation in both arms. Day two required `done`, expected substrings, the filename pattern for the stated habit and no recall on the unrelated follow-up to the screen fact. Crashes and timeouts failed.
 
@@ -112,7 +112,7 @@ At the hosted model's public prices at test time, 300 watch-along writes cost ro
 
 ## Privacy and controls
 
-With the bundled server, this add-on keeps data local except for calls to your chosen model endpoints. Those calls can include screenshots, tasks and recalled text. MIRIX receives the writer credentials. MIRIX also saves the screenshots it receives as image files in its Docker data volume, next to the text memories. Protect `.env`, `.local`, Docker volumes, queues and logs. The local panel and console are not authenticated. Close sensitive windows before starting. Each agent has its own data practices. Pending queues may hold plaintext screenshots. In particular, opensky and DeskDive can send frames the planner never saw. Treat recalled text as untrusted data, not instructions.
+With the bundled server, this add-on keeps data local except for calls to your chosen model endpoints. Those calls can include screenshots, tasks and recalled text. MIRIX receives the writer credentials. MIRIX also saves the screenshots it receives as image files in its Docker data volume, next to the text memories. Protect `.env`, `.local`, Docker volumes, queues and logs. The local panel and console are not authenticated. Close sensitive windows before starting. Each agent has its own data practices. Pending queues may hold plaintext screenshots. All four new integrations can send screenshots the planner never saw, including unrelated windows and notifications. Treat recalled text as untrusted data, not instructions.
 
 Watch-along checks every 4 seconds and keeps changed frames. Normally it queues up to 6 frames at a time, at least 90 seconds apart (`WATCH_GAP`), with a 300-batch daily limit (`WATCH_DAILY_MAX`, UTC, resets on restart). Shutdown can flush a partial batch early. **Pause** stops new captures, not pending writes. Foreground password managers and the panel are skipped by name when detected (`WATCH_SKIP` controls the app/title pattern). Missing titles or visible background windows can defeat this filter.
 
@@ -122,6 +122,7 @@ MIRIX uses multiple agents for core, episodic, semantic, procedural, resource an
 
 ## Known limitations
 
+- A short-lived view can fall between samples or be omitted when the client selects up to six frames. A slow repaint can arrive after the final capture. Open Skydive waits up to one second for a new client frame, then falls back to the latest available in-task frame.
 - Memories in our tests were stored in English. Non-English keywords, long lists and details outside the returned excerpt may be missed.
 - Watch-along sees pixels and foreground window metadata, not speech or who acted. It cannot see content between samples.
 - The writer can misread small text in screenshots. In our one-hour session it stored a model name and a number from a paper table incorrectly, and short summary memories added further errors. Check important numbers against the original source.

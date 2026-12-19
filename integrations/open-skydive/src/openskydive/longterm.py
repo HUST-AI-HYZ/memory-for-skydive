@@ -218,7 +218,7 @@ def spread(frames: list[Any], n: int) -> list[Any]:
     return [frames[i] for i in idx]
 
 
-def merge_sessions(items: list[dict[str, Any]]) -> dict[str, Any]:
+def merge_sessions(items: list[dict[str, Any]], limit: int = 6) -> dict[str, Any]:
     """Several queued sessions as one MIRIX write; each opens with the time it happened."""
     msgs: list[dict[str, Any]] = []
     for it in items:
@@ -228,13 +228,30 @@ def merge_sessions(items: list[dict[str, Any]]) -> dict[str, Any]:
             stamp = f"[{it['occurred_at'].replace('T', ' ')} UTC] "
             first = dict(first, content=[dict(content[0], text=stamp + content[0]["text"]), *content[1:]])
         msgs += [first, *rest]
+    images = {}
+    for message in msgs:
+        content = message.get("content")
+        if isinstance(content, list):
+            for part in content:
+                if part["type"] == "image_url":
+                    images.setdefault(part["image_url"]["url"], part)
+    selected = spread(list(images.values()), limit)
+    filtered = []
+    for message in msgs:
+        content = message.get("content")
+        if isinstance(content, list) and any(part["type"] == "image_url" for part in content):
+            shots = [part for part in content if any(part is choice for choice in selected)]
+            if not shots:
+                continue
+            message = dict(message, content=[content[0], *shots])
+        filtered.append(message)
     return {
         "session_id": f"{items[0]['session_id']}+{len(items) - 1}",
         "occurred_at": items[0]["occurred_at"],
-        "messages": msgs,
+        "messages": filtered,
         "task": " / ".join(it.get("task", "")[:80] for it in items),
         "status": ",".join(it.get("status", "") for it in items),
-        "frames": sum(it.get("frames", 0) for it in items),
+        "frames": len(selected),
         "attempts": max(it.get("attempts", 0) for it in items),
     }
 
@@ -271,7 +288,7 @@ class LongTermMemory:
         if write not in WRITE_MODES:
             raise ValueError(f"OPENSKYDIVE_MIRIX_WRITE must be one of {', '.join(WRITE_MODES)}, not {write!r}")
         self.write = write
-        self.max_frames = max(1, max_frames or WRITE_MODES[write][0])
+        self.max_frames = min(6, max(1, max_frames or WRITE_MODES[write][0]))
         self.batch = max(1, batch or WRITE_MODES[write][1])
         self.batch_wait = batch_wait
         self.router = router
@@ -284,7 +301,7 @@ class LongTermMemory:
         self.brief_path = Path(data_dir) / "longterm_brief.json"
         self.brief_marker = self.spool / "_brief_pending"
         self.flush_marker = self.spool / "_flush"  # touched from outside (e.g. before shutdown): send held sessions now
-        self._frames: dict[str, dict[str, tuple[float, bytes]]] = {}
+        self._frames: dict[str, dict[bytes, None]] = {}
         self._agent_id: str | None = None
         self._http: httpx.AsyncClient | None = None
         self._worker: asyncio.Task | None = None
@@ -544,14 +561,16 @@ class LongTermMemory:
         )
 
     # ---- write
-    def observe(self, session_id: str, jpeg: bytes) -> None:
+    def observe(self, session_id: str, jpeg: bytes, *, final: bool = False) -> None:
         frames = self._frames.setdefault(session_id, {})
-        key = hashlib.md5(jpeg).hexdigest()
-        if key not in frames and len(frames) < 200:
-            frames[key] = (time.time(), jpeg)
+        if final:
+            frames.pop(jpeg, None)
+        frames[jpeg] = None
+        if len(frames) > 200:
+            self._frames[session_id] = dict.fromkeys(spread(list(frames), 100))
 
     def _pick_frames(self, session_id: str) -> list[bytes]:
-        return spread([f for _, f in sorted(self._frames.pop(session_id, {}).values())], self.max_frames)
+        return spread(list(self._frames.pop(session_id, {})), self.max_frames)
 
     def submit_session(
         self, *, session_id: str, task: str, source: str, status: str, started_at: float, events: list[dict[str, Any]]
@@ -616,7 +635,7 @@ class LongTermMemory:
                 {
                     "type": "text",
                     "text": (
-                        f"Screenshots of the desktop during this task, in order ({len(frames)}). Besides what was asked, keep what "
+                        "Screenshots of the desktop during this task, in order. Besides what was asked, keep what "
                         "else was on screen that the user may want later (tables, lists, figures, names, dates, settings), "
                         "transcribed, not just summarised:"
                     ),
@@ -721,7 +740,7 @@ class LongTermMemory:
                 notes[:1] or [p for p in files if p not in notes][: self.batch]
             )  # a note goes alone, ahead of held sessions
             items = [json.loads(p.read_text(encoding="utf-8")) for p in group]
-            item = items[0] if len(items) == 1 else merge_sessions(items)
+            item = items[0] if len(items) == 1 else merge_sessions(items, self.max_frames)
             t0 = time.time()
             try:
                 agent_id = await self._ensure()
