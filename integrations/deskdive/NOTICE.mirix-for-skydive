@@ -1,0 +1,19 @@
+MIRIX for Skydive
+
+This independent integration includes patches derived from two Apache-2.0
+projects. Neither upstream source tree is distributed here.
+
+openskydive by wr-web and contributors
+https://github.com/wr-web/openskydive (8d673ee)
+Changes: add a MIRIX client, background writes, recall routing and action,
+note forwarding, planner and protocol support, foreground app detection on
+macOS, and additional destructive-action confirmation checks.
+
+MIRIX by Mirix-AI and contributors
+https://github.com/Mirix-AI/MIRIX (df4dacd)
+Upstream license attribution: Copyright 2023, Letta authors
+Optional change: make the resource content length in search results
+configurable. The default remains 200 characters.
+
+Skydive is an OpenAI product name. This project is not an official release
+of OpenAI, Mirix-AI or wr-web.

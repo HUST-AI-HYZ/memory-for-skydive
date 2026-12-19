@@ -1,0 +1,129 @@
+diff --git a/src/openskydive/brain/loop.py b/src/openskydive/brain/loop.py
+index 612a3588512637d017974afe4519cfcaadc4a3a4..44b0d171d27809faf790c45971fdd1d30d7277de 100644
+--- a/src/openskydive/brain/loop.py
++++ b/src/openskydive/brain/loop.py
+@@ -232,6 +232,7 @@ class Brain:
+         self.hints: list[str] = []
+         # Hints that go to the model but stay out of run logs (the user's memory).
+         self.private_hints: list[str] = []
++        self.observe_image: Callable[[bytes], None] | None = None
+         self.timings: list[ActionTiming] = []
+         self.extra_images: list[Frame] = []
+         self.interrupted = asyncio.Event()
+@@ -758,6 +759,9 @@ class Brain:
+         logged = build_context(**{**parts, "hints": [h for h in self.hints if h not in self.private_hints]})
+         self.feedback = []
+         images = list(frames) + self.extra_images
++        if self.observe_image:
++            for image in images:
++                self.observe_image(image.jpeg)
+         self.extra_images = []
+         prompt = system_prompt(
+             self.space,
+diff --git a/src/openskydive/server/__init__.py b/src/openskydive/server/__init__.py
+index 0fb4069a779c3285251068aef0b77d2bc8d07fb0..85a902ad2082d17bd86531f8e0edcb9ca5d2161b 100644
+--- a/src/openskydive/server/__init__.py
++++ b/src/openskydive/server/__init__.py
+@@ -20,6 +20,7 @@ from pathlib import Path
+ from websockets.asyncio.server import serve as listen
+ from websockets.exceptions import ConnectionClosed, InvalidMessage, InvalidUpgrade
+ 
++from ..longterm import LongTermMemory
+ from ..user_group import is_private_group
+ from .dispatch import DryRunOnly
+ from .session import Session
+@@ -48,12 +49,14 @@ class Hub:
+     def __init__(self, cfg):
+         self.cfg = cfg
+         self.sessions = set()
++        self.longterm = LongTermMemory.from_env(Path(cfg.data_dir))
+ 
+     async def websocket(self, ws):
+         if ws.request.path != "/v1/session":
+             await ws.close(1008, "expected /v1/session")
+             return
+         s = Session(self.cfg, ws)
++        s.longterm = self.longterm
+         try:
+             raw = await asyncio.wait_for(ws.recv(), 10)
+             if not isinstance(raw, str):
+@@ -187,4 +190,10 @@ async def serve(host, port, cfg):
+         else:
+             control = await asyncio.start_unix_server(hub.control, path)
+         async with control:
+-            await asyncio.Future()
++            if hub.longterm:
++                hub.longterm.start()
++            try:
++                await asyncio.Future()
++            finally:
++                if hub.longterm:
++                    await hub.longterm.close()
+diff --git a/src/openskydive/server/session.py b/src/openskydive/server/session.py
+index 674c0f220649577766a5e21396ad173d00242e68..5759b44feb5ab8214dd406a5dbf934b231551375 100644
+--- a/src/openskydive/server/session.py
++++ b/src/openskydive/server/session.py
+@@ -27,6 +27,7 @@ from ..commands import MAX_TYPE_CHARS, quote
+ from ..decide import Question, get_decider
+ from ..providers import get_provider
+ from ..providers.base import ProviderError
++from ..mirix import run_with_memory
+ from ..redact import redact
+ from ..tasks import TaskStore
+ from ..elements import ElementStore
+@@ -222,6 +223,7 @@ class Session:
+         # the app with memory.set. Held in this session only, never written
+         # here; it reaches only the planner prompt.
+         self.memory = ""
++        self.longterm = None
+         self.user_tasks = set()  # task ids the user started in the app (origin "user")
+         self.displays = {}  # display id -> session.create display info (origin, size in points)
+         self.last_scroll = None  # (brain clock, dx, dy) of the last scroll that ran: "again"
+@@ -489,7 +491,7 @@ class Session:
+                     raise ValueError("invalid replay flag")
+                 # Typed by the user, unless it is a History replay: a replayed
+                 # title may be model text, so it never becomes a user task.
+-                await self.start(d["text"], user=not replay)
++                await self.start(d["text"], user=not replay, typed=not replay)
+             case "client.state":
+                 held = d.get("held", [])
+                 if not isinstance(held, list) or not all(isinstance(k, str) for k in held):
+@@ -700,7 +702,9 @@ class Session:
+         if self.turn_busy():
+             raise ValueError("busy, stop the active task first")
+ 
+-    async def start(self, text, mode=None, provider=None, decider=None, key=None, user=False, check_steps=False):
++    async def start(
++        self, text, mode=None, provider=None, decider=None, key=None, user=False, check_steps=False, typed=False
++    ):
+         """user=True only for tasks the user started in the app (typed, spoken,
+         re-activated user task): their origin is "user" and the app may
+         remember them. Live delegation, MCP clients and model-added tasks are not."""
+@@ -733,7 +737,8 @@ class Session:
+             self.user_tasks.add(t.id)
+         self.stopped.discard(t.id)
+         self.current = t.id
+-        self.job = asyncio.create_task(self.plan(b, t))
++        memory = self.longterm if typed and user and self.mode == "drive" and self.capture_mode == "screen" else None
++        self.job = asyncio.create_task(self.plan(b, t, memory))
+         return self.describe(t)
+ 
+     async def fresh(self):
+@@ -742,7 +747,7 @@ class Session:
+                 raise ValueError("waiting for a fresh frame")
+             self.fresh_after = None
+ 
+-    async def plan(self, b, t):
++    async def plan(self, b, t, memory=None):
+         try:
+             await self.publish_tasks()
+             await self.label("Thinking")
+@@ -750,7 +755,7 @@ class Session:
+                 await self.fresh()
+                 self.planning = b
+                 try:
+-                    result = await b.run(t.title)
++                    result = await run_with_memory(memory, b, t.title) if memory else await b.run(t.title)
+                 finally:
+                     self.planning = None
+             if b.cfg.guide:

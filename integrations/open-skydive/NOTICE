@@ -1,0 +1,18 @@
+MIRIX for Open Skydive
+
+Independent integration for https://github.com/Anil-matcha/open-skydive
+at ccca46659947037fbd21566807e83c683329b83c. The patch changes the Python
+WebSocket server, session planner and image observation hook. The upstream
+work is MIT licensed; see LICENSE.upstream for both original notices.
+
+The long-term client and router tests are adapted from the Apache-2.0
+mirix-for-skydive integration (https://github.com/HUST-AI-HYZ/mirix-for-skydive),
+originally for wr-web/openskydive (8d673ee). Changes here include httpx,
+scoped local state, atomic queue replacement, revised routing and frame
+limits, reduced logging, and a new typed-task adapter and tests.
+See LICENSE for the Apache License, Version 2.0.
+
+MIRIX by Mirix-AI and contributors: https://github.com/Mirix-AI/MIRIX
+(upstream attribution: Copyright 2023, Letta authors). This integration
+uses its HTTP interface and does not distribute the server.
+Skydive is an OpenAI product name. This is not an official upstream release.

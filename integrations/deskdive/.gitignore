@@ -1,0 +1,4 @@
+.local/
+deskdive.toml
+__pycache__/
+.pytest_cache/

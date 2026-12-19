@@ -1,0 +1,95 @@
+diff --git a/PRODUCT.md b/PRODUCT.md
+index 84c56ba..f94856a 100644
+--- a/PRODUCT.md
++++ b/PRODUCT.md
+@@ -753,6 +753,8 @@ npm run cli -- "open the downloads folder"
+ | **CLI-3** | Where it can’t ask or can’t tell which window is in front, it does nothing. |
+ | **CLI-4** | Keys come from the environment. It never reads the ones saved in the app. |
+ 
++In this integration, `OPENSKY_MIRIX=1` opts custom-gateway CLI screen tasks into MIRIX. After the first model screenshot, the CLI also samples the screen every two seconds and once at completion. MIRIX may see content the model never saw. Requests, action results, answers and up to six distinct frames queue on disk until acknowledged. Cancellation stops sampling and discards the task. A cue can send the request for retrieval and add untrusted records to the gateway's screen input. Local commands and approval rules are unchanged.
++
+ On X11 it sends a picture of all your displays, not only the main one. There’s no voice, recording, numbers or workflows yet. Typing by an AI doesn’t work on a Mac or on Windows, and nothing that needs your approval works on Windows. [The full guide](docs/cli.md)
+ 
+ **Code and tests.** [opensky-cli.js](bin/opensky-cli.js) starts [cli.js](app/headless/cli.js), which uses [runner.js](app/headless/runner.js), [approve.js](app/headless/approve.js), [capture.js](app/headless/capture.js), [target.js](app/headless/target.js) and [open.js](app/headless/open.js). Tests: [CLI](test/headless-cli.test.js), [runner](test/headless-runner.test.js), [approve](test/headless-approve.test.js), [capture](test/headless-capture.test.js).
+diff --git a/app/headless/cli.js b/app/headless/cli.js
+index 50f9332..c100fc0 100644
+--- a/app/headless/cli.js
++++ b/app/headless/cli.js
+@@ -160,6 +160,7 @@ function reporter({ json, stdout, stderr }) {
+ 
+ function createSession({
+   provider,
++  memory,
+   emit,
+   slow = false,
+   driver = defaultDriver(),
+@@ -200,10 +201,14 @@ function createSession({
+     clearInterval(monitor);
+     monitor = null;
+   }
+-  function settle(request, result) {
++  async function settle(request, result) {
+     if (!request || request !== current) return;
+-    current = null;
+     disarm();
++    if (request.record && !result.cancelled) {
++      await request.record.finish(result);
++      if (request !== current) return;
++    }
++    current = null;
+     request.controller.abort();
+     emit(
+       result.ok
+@@ -245,6 +250,7 @@ function createSession({
+     ...provider.options,
+     language,
+     preferences: languageInstructions(),
++    ...(memory && { observe: (image) => current?.record?.observe(image) }),
+     shortcuts,
+     arm,
+     cancel() {
+@@ -270,6 +276,7 @@ function createSession({
+     },
+     act(steps, localOnly) {
+       const work = perform(steps, localOnly);
++      current?.record?.track(steps, work);
+       acting = work.catch(() => {});
+       return work;
+     },
+@@ -352,6 +359,11 @@ function createSession({
+     }
+     if (provider.missing) throw provider.missing;
+     client ??= new provider.Client(provider.key, callbacks);
++    request.record = memory?.begin(
++      text,
++      request.controller.signal,
++      screen.frame,
++    );
+     const active = client;
+     await active.ask(text).catch((e) => {
+       // A cancelled request's late failure must not end the one after it.
+@@ -380,7 +392,7 @@ function createSession({
+       halt("Cancelled", true);
+       client?.close();
+       client = null;
+-      return Promise.allSettled(pending);
++      return Promise.allSettled([...pending, memory?.flush()]);
+     },
+   };
+ }
+@@ -397,6 +409,7 @@ async function main({
+ } = {}) {
+   // Read provider settings once, as the app does. Input helpers and launched
+   // apps inherit what is left, and none of them needs a key.
++  const mirix = env.OPENSKY_MIRIX === "1" && require("./mirix").settings(env);
+   const settings = takeProviderEnvironment(env);
+   let options, provider;
+   try {
+@@ -425,6 +438,7 @@ async function main({
+   try {
+     session = createSession({
+       provider,
++      memory: mirix ? require("./mirix").connect(mirix, provider.id) : null,
+       emit,
+       slow: options.slow,
+       ...deps,

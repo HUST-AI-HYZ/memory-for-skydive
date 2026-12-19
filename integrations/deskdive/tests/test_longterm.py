@@ -1,0 +1,108 @@
+"""The long-term memory router is meant to be cheap and predictable; these are its fixed points."""
+import pytest
+
+from longterm import render, route
+
+
+@pytest.mark.parametrize("text", [
+    "Yesterday we looked at the GPU pricing. What is the rate for the H100?",
+    "Do you remember which editor I used?",
+    "Open the report the same as last time.",
+    "Set it up as usual.",
+    "What did we decide about the budget?",
+    "\u6628\u5929\u6211\u4eec\u770b\u8fc7\u7684\u90a3\u4e2a\u8868\uff0cH100 \u591a\u5c11\u94b1\uff1f",
+    "\u4f60\u8fd8\u8bb0\u5f97\u6211\u4e0a\u6b21\u7528\u7684\u6a21\u677f\u5417",
+    "\u8001\u6837\u5b50\uff0c\u5e2e\u6211\u5efa\u4e00\u4e2a\u5468\u62a5",
+])
+def test_recalls_when_the_request_points_at_the_past(text):
+    assert route(text).recall
+
+
+@pytest.mark.parametrize("text", [
+    "Open the Mousepad text editor and type good morning.",
+    "Open Firefox and go to example.org.",
+    "Remember that my project codename is Blue Heron.",
+    "\u8bb0\u4f4f\u6211\u7684\u9879\u76ee\u4ee3\u53f7\u662f\u84dd\u9e6d",
+    "\u6253\u5f00\u6587\u672c\u7f16\u8f91\u5668\uff0c\u7136\u540e\u8f93\u5165\u65e9\u4e0a\u597d\u3002",
+    "Scroll down and click the Save button.",
+])
+def test_does_not_recall_for_self_contained_requests(text):
+    assert not route(text).recall
+
+
+def test_router_modes():
+    assert route("open the editor", "always").recall
+    assert not route("what did we see yesterday", "never").recall
+
+
+def test_render_groups_memory_and_skips_the_persona_block():
+    resp = {"memories": {
+        "core": {"scopes": {"rw": {"items": [{"label": "human", "value": "Prefers plain text."}, {"label": "persona", "value": "I am..."}]}}},
+        "episodic": {"recent": [{"id": "e1", "timestamp": "2026-12-16T06:13:17+00:00", "summary": "Looked at GPU rates", "details": "H100 $2.60"}],
+                     "relevant": [{"id": "e1", "timestamp": "2026-12-16T06:13:17+00:00", "summary": "Looked at GPU rates", "details": "H100 $2.60"}]},
+        "resource": {"items": [{"title": "gpu_pricing.html", "summary": "rates page"}]},
+    }}
+    hits = [{"memory_type": "knowledge_vault", "caption": "scratch pricing", "secret_value": "$4.50 per TB per month"}]
+    text, counts = render(resp, hits)
+    assert text.startswith("Most relevant things in memory") and "$4.50 per TB per month" in text
+    assert "Prefers plain text." in text and "I am..." not in text
+    assert text.count("Looked at GPU rates") == 1 and "H100 $2.60" in text
+    assert counts == {"search": 1, "core": 1, "episodic": 1, "resource": 1}
+
+
+def test_fast_read_uses_the_local_copy_and_the_write_queue(tmp_path):
+    import json
+
+    from longterm import LongTermMemory
+
+    m = LongTermMemory(url="http://x", api_key="k", user="test-deskdive-unit", llm_base_url="", llm_api_key="", llm_model="m", data_dir=tmp_path)
+    assert m.read == "fast" and m._load_brief() == {}
+    m.brief_path.write_text(json.dumps({"memories": {
+        "core": {"scopes": {"rw": {"items": [{"label": "human", "value": "Keeps notes as .md"}]}}},
+        "episodic": {"recent": [{"id": "e1", "summary": "Saved a note"}], "relevant": [{"id": "e9", "summary": "unrelated"}]},
+        "resource": {"items": [{"title": "from a generic query"}]}}}))
+    text, counts = render(m._load_brief(), [])
+    assert "Keeps notes as .md" in text and "Saved a note" in text
+    assert "unrelated" not in text and "from a generic query" not in text
+    (m.spool / "1_a.json").write_text(json.dumps({"task": "Open the pricing page", "messages": [
+        {"role": "assistant", "content": [{"type": "text", "text": "The H100 is $2.60."}]}]}))
+    assert m._not_yet_saved() == ["- request: Open the pricing page | outcome: The H100 is $2.60."]
+    m.brief_marker.write_text("1")
+    assert m.pending() == 2
+
+
+def test_search_terms_pick_the_identifying_words():
+    from longterm import merge_hits, search_terms
+
+    assert search_terms("what was the price of the Nimbus server") == ["Nimbus", "server", "price"]
+    assert search_terms("H100 GPU pricing")[:2] == ["H100", "GPU"]
+    assert search_terms("Nimbus") == ["Nimbus"] and search_terms("") == []
+    assert len(search_terms("one two three four five six seven eight nine ten eleven")) == 6
+    a, b, c = {"id": "a"}, {"id": "b"}, {"id": "c"}
+    assert merge_hits([[a], [b, c], [c, a], [c]]) == [c, a, b]
+    assert merge_hits([[a, b, c]], limit=2) == [a, b]
+
+
+def test_recall_searches_each_word_and_merges(tmp_path):
+    import asyncio
+
+    from longterm import LongTermMemory
+
+    m = LongTermMemory(url="http://x", api_key="k", user="test-deskdive-unit", llm_base_url="", llm_api_key="", llm_model="m", data_dir=tmp_path)
+    rental = {"id": "sem1", "memory_type": "semantic", "summary": "Nimbus server rental from $337"}
+    paper = {"id": "res1", "memory_type": "resource", "title": "A paper that mentions servers"}
+    asked = []
+
+    async def ensure():
+        return "agent"
+
+    async def get(path, params, timeout=0):
+        asked.append(params["query"])
+        return {"results": {"Nimbus": [rental], "server": [paper, rental], "price": [rental]}.get(params["query"], [])}
+
+    m._ensure, m._get = ensure, get
+    m.brief_path.write_text("{}")
+    got = asyncio.run(m.recall("Nimbus server price"))
+    assert asked == ["Nimbus server price", "Nimbus", "server", "price"]
+    assert got.text.index("$337") < got.text.index("mentions servers")
+

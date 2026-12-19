@@ -4,3 +4,15 @@
 [submodule "openskydive"]
 	path = upstream/openskydive
 	url = https://github.com/wr-web/openskydive.git
+[submodule "freefall"]
+	path = upstream/freefall
+	url = https://github.com/walidboulanouar/freefall.git
+[submodule "opensky"]
+	path = upstream/opensky
+	url = https://github.com/saadkamal/opensky.git
+[submodule "open-skydive"]
+	path = upstream/open-skydive
+	url = https://github.com/Anil-matcha/open-skydive.git
+[submodule "DeskDive"]
+	path = upstream/DeskDive
+	url = https://github.com/lymvista/DeskDive.git

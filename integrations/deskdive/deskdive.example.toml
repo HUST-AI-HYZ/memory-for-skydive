@@ -1,0 +1,18 @@
+version = 1
+
+[providers.vision]
+kind = "openai-compat"
+endpoint = "https://gateway.example.invalid/v1"
+model = "gpt-6.1-terra"
+api_key_env = "OPENAI_API_KEY"
+vision_max_edge = 1280
+
+[routing]
+speech = "disabled"
+brain = "vision"
+decide = "local"
+motor = "direct"
+verify = "os"
+
+[control]
+model_timeout_secs = 120

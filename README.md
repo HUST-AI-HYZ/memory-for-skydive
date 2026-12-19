@@ -2,14 +2,41 @@
 
 [Simplified Chinese](README.zh-CN.md)
 
-A long-term memory add-on for Skydive-style desktop agents. [MIRIX](https://github.com/Mirix-AI/MIRIX) stores details from earlier work so you can ask about them in another session. Skydive is an OpenAI product name. This independent project is not an official OpenAI or MIRIX team release.
+A long-term memory add-on for Skydive-style desktop agents, built on [MIRIX](https://github.com/Mirix-AI/MIRIX). Ask about something you saw or did in an earlier session. Skydive is an OpenAI product name. This is an independent project, not an official release from OpenAI, MIRIX or any upstream project.
 
-- **Built in:** a patch for [openskydive](https://github.com/wr-web/openskydive) adds recall before tasks, writes after tasks and a `recall` action.
-- **Watch-along:** a separate process watches the screen and serves a searchable local panel. It does not modify the native Skydive app or access its account.
+## Supported agents
 
-## Built on
+| Agent | Integration language | How it connects | Guide |
+|---|---|---|---|
+| [openskydive](https://github.com/wr-web/openskydive) | Python | Agent loop, automatic recall, `recall` action and background writes | [Setup](integrations/openskydive/README.md) |
+| [Freefall](https://github.com/walidboulanouar/freefall) | Python | Typed `run --mirix`, private planner hints and frame capture | [Setup](integrations/freefall/README.md) |
+| [opensky](https://github.com/saadkamal/opensky) | JavaScript | Custom-gateway typed CLI, recall hints and periodic plus final screenshots | [Setup](integrations/opensky/README.md) |
+| [Open Skydive](https://github.com/Anil-matcha/open-skydive) | Python | WebSocket brain for typed Drive tasks with screen capture | [Setup](integrations/open-skydive/README.md) |
+| [DeskDive](https://github.com/lymvista/DeskDive) | Rust + Python | Local turn-based `run`, stdio bridge, recall tool and post-task capture | [Setup](integrations/deskdive/README.md) |
+| Native Skydive or any agent | Python | Watch-along: separate screen sampler and searchable local panel | [Setup](#quick-start-watch-along) |
 
-[`upstream/MIRIX`](upstream/MIRIX) and [`upstream/openskydive`](upstream/openskydive) are the original upstream repositories, included as Git submodules pinned to the commits we tested (`df4dacd` and `8d673ee`). They are never modified: setup copies them into `.local/` and applies our patches to the copies. Everything else in this repository is the integration.
+The two similarly named agents are different projects. They both import as `openskydive`; keep their Python environments separate. Watch-along does not modify the native app or access its account.
+
+## Two-day results
+
+Passes per case (**MIRIX / base**), out of five runs each. The earlier protocol shows MIRIX passes only in the case columns. Screenshot capture varies by integration.[^capture]
+
+| Agent | Screen fact | Stated habit | Updated info | Cross-app | Total MIRIX | Total base |
+|---|---|---|---|---|---|---|
+| walidboulanouar/freefall @67d3757 | 5/0 | 5/0 | 5/0 | 5/0 | 20/20 | 0/20 |
+| lymvista/DeskDive @e7af275 | 5/0 | 5/0 | 5/0 | 5/0 | 20/20 | 0/20 |
+| saadkamal/opensky @4c1b65e | 4/0 | 5/1 | 5/5 | 5/0 | 19/20 | 6/20 |
+| Anil-matcha/open-skydive @ccca466 | 5/0 | 4/0 | 5/0 | 4/0 | 18/20 | 0/20 |
+| wr-web/openskydive @8d673ee (earlier protocol) | 5 | 5 | 5 | 5 | 20/20 | 0/4 (one base run per case) |
+
+[^capture]: DeskDive and opensky also send screenshots taken after each task. opensky takes additional screenshots during the task. Freefall and Open Skydive send only frames their planners used, so they can miss content that changed or was covered after the planner looked.
+
+**How we tested.** On December 19, 2026, each new integration ran four [typed cases](examples/cases.json) (40 runs per agent). Base was the pinned agent with its default state retained across days; the other arm added MIRIX. Both used `gpt-6.1-terra`; the writer was `gpt-6-luna`. Each matrix used one frozen harness, fresh Linux Xvfb/XFCE desktops per day, simulated December 16–17 dates and a simulated user approving every confirmation in both arms. Day two required `done`, expected substrings, the filename pattern for the stated habit and no recall on the unrelated follow-up to the screen fact. Crashes and timeouts failed.
+
+- opensky kept one CLI session across both days in both arms. Its own conversation history enabled base passes on the stated habit and updated information cases.
+- Freefall and Open Skydive needed test-only Linux input paths because their stock headless clients refuse desktop control. DeskDive and opensky used native Linux X11. Test drivers and automatic approval are not shipped.
+- **Earlier protocol:** wr-web/openskydive shows MIRIX-only case counts from five batches on December 17–18, 2026, with varying write settings. No simulated approvals were needed; base ran only once per case.
+- These small synthetic samples do not estimate general success rates. Only final rounds are shown. See [evaluation details, failures and limitations](docs/evaluation.md).
 
 ## Quick start: shared setup
 
@@ -18,24 +45,26 @@ git clone --recursive https://github.com/HUST-AI-HYZ/mirix-for-skydive.git
 cd mirix-for-skydive
 ```
 
-A ZIP download or a clone without `--recursive` also works; setup then fetches the same pinned commits from GitHub.
+The six Git submodules under `upstream/` are pinned originals. Setup clones them into `.local/` and patches only the copies. A ZIP or non-recursive clone works too: setup fetches the pinned sources from GitHub instead.
 
-Run commands from the repository root. Use Bash, Git, Python 3.11 with `venv`, and Docker with Compose v2 (2.24+). For an existing MIRIX server, skip Docker and the server setup; supply its URL and API key instead.
+Run these shared commands from the repository root. Use Bash, Git, Python 3.11 with `venv`, and Docker with Compose v2 (2.24+). For an existing MIRIX server, skip Docker and the server setup; supply its URL and API key instead.
 
 ```bash
 umask 077
 cp .env.example .env
 ```
 
-Edit `.env` **before starting**. It is a trusted Bash file; keep values quoted and never share it. Set `MIRIX_LLM_BASE_URL`, `MIRIX_LLM_MODEL` and `MIRIX_LLM_API_KEY` for the memory writer. For the built-in version also set `MODEL_BASE_URL`, `MODEL` and `MODEL_API_KEY`. Replace the model placeholders. See **Choosing a model** below for local settings.
+Edit `.env` **before starting**. It is a trusted Bash file; keep values quoted and never share it. Set `MIRIX_LLM_BASE_URL`, `MIRIX_LLM_MODEL` and `MIRIX_LLM_API_KEY` for the memory writer. For wr-web/openskydive also set `MODEL_BASE_URL`, `MODEL` and `MODEL_API_KEY`. Replace the model placeholders. See **Choosing a model** below for local settings.
 
 ```bash
 ./mirix-server/setup.sh
 ```
 
-This builds MIRIX `df4dacd` from source, starts the API and its database and cache, and creates a private client key. Leave `MIRIX_API_KEY` blank for this server. Both launchers load the key automatically. The only optional MIRIX source change increases the configurable resource excerpt returned by search from 200 to 6,000 characters in this setup. Use `SEARCH_PATCH=0 ./mirix-server/setup.sh` for unmodified MIRIX. Stop with `./mirix-server/setup.sh down` (keeps data).
+This builds MIRIX `df4dacd` from source, starts the API and its database and cache, and creates a private client key. Leave `MIRIX_API_KEY` blank for this server. The two root launchers load the key automatically. The only optional MIRIX source change increases the configurable resource excerpt returned by search from 200 to 6,000 characters in this setup. Use `SEARCH_PATCH=0 ./mirix-server/setup.sh` for unmodified MIRIX. Stop with `./mirix-server/setup.sh down` (keeps data).
 
-## Quick start: built in
+The root launchers are for **wr-web/openskydive and watch-along**. For the other agents, follow their setup guides in the table, running commands inside the integration directory. They do not load the root `.env` or key automatically. Supply the server URL, private key (for the bundled server, `.local/credentials/api-key`) and writer settings. Use a separate MIRIX user ID for each agent and person. For opensky and DeskDive, choose 1–128 ASCII letters, digits, `_` or `-` (e.g. `opensky-alex`). No prefix is required.
+
+## Quick start: wr-web/openskydive
 
 On Linux use X11 with `xdotool` and `scrot`. On macOS install `cliclick` and grant the terminal Screen Recording and Accessibility permissions, then restart it.
 
@@ -44,7 +73,7 @@ On Linux use X11 with `xdotool` and `scrot`. On macOS install `cliclick` and gra
 ./run.sh
 ```
 
-Setup checks out openskydive `8d673ee`, applies [the patch](ltm-mirix.patch) and installs it into `.venv`. Open the console at `http://127.0.0.1:29998` if it does not open automatically. **The agent controls real input.** Use a spare account, start with the strict policy and supervise it. Stop a task in the console or quit with Ctrl-C. Try “Remember that our project is called Blue Heron”, then ask about the name in a new task.
+Setup checks out openskydive `8d673ee`, applies [the patch](integrations/openskydive/ltm-mirix.patch) and installs it into `.venv`. Open the console at `http://127.0.0.1:29998` if it does not open automatically. **The agent controls real input.** Use a spare account, start with the strict policy and supervise it. Stop a task in the console or quit with Ctrl-C. Try “Remember that our project is called Blue Heron”, then ask about the name in a new task.
 
 ## Quick start: watch-along
 
@@ -67,7 +96,7 @@ Use your own key for any OpenAI-compatible endpoint supporting image input and t
 
 Exact details depend heavily on the **writer** model, which reads small text off screenshots. In a small test where several models copied one paper table from a real screenshot, results ranged from exact copies on every run to repeated digit and name errors. Use a strong vision model as the writer if exact numbers matter.
 
-For fully local inference with the built-in version, stop any existing Ollama service and start it with **an explicit 65,536-token context**. Restrict port 11434 to the host and Docker network with a firewall **before** binding to all interfaces. In a second terminal run `ollama pull qwen3.5:9b`.
+For fully local inference with wr-web/openskydive, stop any existing Ollama service and start it with **an explicit 65,536-token context**. Restrict port 11434 to the host and Docker network with a firewall **before** binding to all interfaces. In a second terminal run `ollama pull qwen3.5:9b`.
 
 ```bash
 OLLAMA_CONTEXT_LENGTH=65536 OLLAMA_NUM_PARALLEL=1 OLLAMA_HOST=0.0.0.0:11434 ollama serve
@@ -79,28 +108,28 @@ Our small feasibility test covered the **writer**, not desktop control. With rou
 
 ## Estimated cost
 
-At the hosted model's public prices at test time, 300 watch-along writes cost roughly **US$1–1.50 per day**. This excludes the assistant itself. For built-in writes, `lite` and `allday` cost about 19% and 13% less than the default in our small test. Screenshots may be sent in several model calls per write. Actual bills depend on model, screen activity and retries. Local inference uses your hardware and electricity.
+At the hosted model's public prices at test time, 300 watch-along writes cost roughly **US$1–1.50 per day**. This excludes the assistant itself. For wr-web/openskydive writes, `lite` and `allday` cost about 19% and 13% less than the default in our small test. Screenshots may be sent in several model calls per write. Actual bills depend on model, screen activity and retries. Local inference uses your hardware and electricity.
 
 ## Privacy and controls
 
-With the bundled server, this add-on keeps data local except for calls to your chosen model endpoints. Those calls can include screenshots, tasks and recalled text. MIRIX receives the writer credentials. MIRIX also saves the screenshots it receives as image files in its Docker data volume, next to the text memories. Protect `.env`, `.local`, Docker volumes, queues and logs. The local panel and console are not authenticated. Close sensitive windows before starting. A separate assistant has its own data practices.
+With the bundled server, this add-on keeps data local except for calls to your chosen model endpoints. Those calls can include screenshots, tasks and recalled text. MIRIX receives the writer credentials. MIRIX also saves the screenshots it receives as image files in its Docker data volume, next to the text memories. Protect `.env`, `.local`, Docker volumes, queues and logs. The local panel and console are not authenticated. Close sensitive windows before starting. Each agent has its own data practices. Pending queues may hold plaintext screenshots. In particular, opensky and DeskDive can send frames the planner never saw. Treat recalled text as untrusted data, not instructions.
 
 Watch-along checks every 4 seconds and keeps changed frames. Normally it queues up to 6 frames at a time, at least 90 seconds apart (`WATCH_GAP`), with a 300-batch daily limit (`WATCH_DAILY_MAX`, UTC, resets on restart). Shutdown can flush a partial batch early. **Pause** stops new captures, not pending writes. Foreground password managers and the panel are skipped by name when detected (`WATCH_SKIP` controls the app/title pattern). Missing titles or visible background windows can defeat this filter.
 
 ## How it works
 
-MIRIX uses multiple agents for core, episodic, semantic, procedural, resource and knowledge-vault memory. Both versions search with BM25, merge whole-query and individual keyword hits, and use separate memory users by default. The built-in version recognizes references to the past, queues task history and screenshots on disk, and forwards new “remember” notes separately. See [configuration and tests](docs/usage.md) and [two-day examples](examples/README.md).
+MIRIX uses multiple agents for core, episodic, semantic, procedural, resource and knowledge-vault memory. wr-web/openskydive and watch-along search with BM25, merge whole-query and individual keyword hits, and use separate memory users by default. wr-web/openskydive recognizes references to the past, queues task history and screenshots on disk, and forwards new “remember” notes separately. See [configuration and tests](docs/usage.md) and [two-day examples](examples/README.md).
 
 ## Known limitations
 
 - Memories in our tests were stored in English. Non-English keywords, long lists and details outside the returned excerpt may be missed.
 - Watch-along sees pixels and foreground window metadata, not speech or who acted. It cannot see content between samples.
 - The writer can misread small text in screenshots. In our one-hour session it stored a model name and a number from a paper table incorrectly, and short summary memories added further errors. Check important numbers against the original source.
-- Recall and action checks are heuristic. A mislabeled click may pass. Both versions were tested on Linux, not macOS.
+- Recall and action checks are heuristic. A mislabeled click may pass.
 
 ## Credits and citations
 
-Thanks to [Mirix-AI/MIRIX](https://github.com/Mirix-AI/MIRIX) for the memory system and [wr-web/openskydive](https://github.com/wr-web/openskydive) for the desktop agent.
+Memory: [Mirix-AI/MIRIX](https://github.com/Mirix-AI/MIRIX). Desktop agents: [wr-web/openskydive](https://github.com/wr-web/openskydive), [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall), [saadkamal/opensky](https://github.com/saadkamal/opensky), [Anil-matcha/open-skydive](https://github.com/Anil-matcha/open-skydive) and [lymvista/DeskDive](https://github.com/lymvista/DeskDive).
 
 - Yu Wang and Xi Chen (2025). [MIRIX: Multi-Agent Memory System for LLM-Based Agents](https://arxiv.org/abs/2507.07957).
 - Wei-Chieh Huang, Weizhi Zhang, Jiayan Nan, Peng Xia and Yu Wang (2026). [MIRIX-2.0: Multi-Agent Memory System](https://arxiv.org/abs/2611.12068).

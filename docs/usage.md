@@ -1,4 +1,4 @@
-# Configuration and tests
+# Configuration and tests: wr-web/openskydive and watch-along
 
 ## Local state
 
@@ -16,7 +16,7 @@ Protect and back up credentials together with the data they unlock. The bundled 
 
 The launchers use `MIRIX_USER` and, for watch-along, `WATCH_USER` (defaults to `MIRIX_USER` with `-watch` appended). These are memory namespaces, not access controls. **Use a different local state directory for each identity or server** (`OPENSKYDIVE_HOME` or `WATCH_DIR`): old queues and cached results aren't partitioned by user. Let queues drain before changing settings. Both clients initialize with `update_agents=false`; changing model fields does not reconfigure existing MIRIX agents. Use a fresh MIRIX client when switching writers.
 
-## Built-in version
+## wr-web/openskydive
 
 Set `WRITE` in `.env`:
 
@@ -38,11 +38,11 @@ The patch adds confirmation checks for destructive commands, file deletion short
 
 ## Tests
 
-After `./setup.sh`, run the upstream suite from its checkout and the integration tests from this repository:
+Use a clean shell without provider credentials or overrides (they can affect gateway selection). After `./setup.sh`, run the upstream suite from its checkout and the integration tests from this repository:
 
 ```bash
 (cd .local/openskydive && ../../.venv/bin/python -m pytest)
-.venv/bin/python -m pytest -q tests
+.venv/bin/python -m pytest -q integrations/openskydive/tests
 ```
 
 For a fresh offline install, set `OPENSKYDIVE_SRC` to a trusted local Git checkout containing `8d673ee` and run `OFFLINE=1 ./setup.sh`. This uses system site packages and disables downloads; preinstall setuptools (68+), wheel, aiohttp, Pillow, mss, NumPy and pytest for Python 3.11. `OPENSKYDIVE_SRC` also works without `OFFLINE` when only the Git checkout is local.
