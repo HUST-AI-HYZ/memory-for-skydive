@@ -17,6 +17,10 @@ Memory for Skydive adds long-term memory to Skydive-style desktop agents. It use
 
 The two similarly named agents are different projects. They both import as `openskydive`; keep their Python environments separate. Watch-along does not modify the native app or access its account.
 
+## Add memory to your own agent
+
+See the [integration guide](docs/integrate-your-agent.md) for the three hooks, a copyable Python client and a runnable example.
+
 ## Two-day results
 
 Passes per case (**MIRIX / base**), out of five runs each. The earlier protocol shows MIRIX passes only in the case columns. Screenshot capture varies by integration.[^capture]

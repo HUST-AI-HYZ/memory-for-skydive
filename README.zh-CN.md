@@ -17,6 +17,10 @@ Memory for Skydive 为 Skydive 风格的桌面智能体添加长期记忆。它�
 
 名称相近的两个 Skydive 开源项目并不相同，但 Python 包名都是 `openskydive`，请使用独立的虚拟环境。旁观版不修改原生应用，也不访问其账号。
 
+## 为自己的智能体添加记忆
+
+请参阅[接入指南](docs/integrate-your-agent.zh-CN.md)，了解三个接入点，并获取可直接复制的 Python 客户端和可运行的示例。
+
 ## 两天测试结果
 
 各场景的通过次数（**MIRIX / 基线**），两组各跑五次。早期方案的场景列仅列 MIRIX 通过次数。各集成的截屏方式有所不同。[^capture]
