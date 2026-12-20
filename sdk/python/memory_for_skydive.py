@@ -110,12 +110,14 @@ def messages(task, outcome, frames):
 class Memory:
     """Use one async context per server/user queue, shared across tasks."""
 
-    def __init__(self, user: str, queue_dir):
+    def __init__(self, user: str, queue_dir=None):
         if not isinstance(user, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", user):
             raise ValueError("Invalid MIRIX user ID")
         self.user = user
         url = os.environ["MIRIX_URL"].rstrip("/")
         scope = hashlib.sha256(f"{url}\0{user}".encode()).hexdigest()
+        if queue_dir is None:
+            queue_dir = Path.home() / ".local" / "share" / "memory-for-skydive" / "queue"
         self.queue = Path(queue_dir) / scope
         self.queue.mkdir(mode=0o700, parents=True, exist_ok=True)
         self._config = writer_config()
@@ -169,12 +171,16 @@ class Memory:
         except (httpx.HTTPError, TimeoutError, ValueError, RuntimeError):
             return ""
 
-    def enqueue(self, task: str, outcome: str, samples, final: bytes | None):
+    def enqueue(self, task: str, outcome: str, samples, final: bytes | None = None):
+        """Backward-compatible alias accepting the original keyword arguments."""
+        self.save(task, outcome, samples, final=final)
+
+    def save(self, task: str, answer: str, screenshots, final: bytes | None = None):
         """Publish to disk before returning. The worker, not the planner, waits for MIRIX."""
         now = datetime.now(timezone.utc)
         session = uuid.uuid4().hex
         item = {"session_id": session, "occurred_at": now.strftime("%Y-%m-%dT%H:%M:%S"),
-                "messages": messages(task, outcome, select_frames(samples, final))}
+                "messages": messages(task, answer, select_frames(screenshots, final))}
         path = self.queue / f"{now:%Y%m%d%H%M%S%f}-{session}.json"
         temp = tempfile.NamedTemporaryFile(dir=self.queue, mode="w", delete=False)
         try:

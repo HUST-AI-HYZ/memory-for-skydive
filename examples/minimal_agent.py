@@ -37,11 +37,9 @@ class ToyDesktop:
 
 
 async def run(memory, desktop, task):
-    # Hook 2: give the planner history separately from the current request.
     hint = await memory.recall(task)
     samples = []
 
-    # Hook 3: sample while actions run, then stop and capture the actual end state.
     async def sample():
         while True:
             await asyncio.sleep(2)
@@ -55,7 +53,7 @@ async def run(memory, desktop, task):
     finally:
         sampler.cancel()
         await asyncio.gather(sampler, return_exceptions=True)
-        memory.enqueue(task, outcome, samples, final=desktop.capture())
+        memory.save(task, outcome, samples, final=desktop.capture())
 
 
 async def main():
@@ -64,8 +62,7 @@ async def main():
     tasks = {"show": "View the meeting room rates and close the list.",
              "ask": "What was the hourly rate for the Cedar room?"}
     task = tasks[parser.parse_args().action]
-    # Hook 1: reuse this ID only for the same person and agent.
-    async with Memory(os.environ["MIRIX_USER"], Path.home() / ".toy-agent" / "queue") as memory:
+    async with Memory(os.environ["MIRIX_USER"]) as memory:
         print(await run(memory, ToyDesktop(), task))
         print("Write:", await memory.flush())
 

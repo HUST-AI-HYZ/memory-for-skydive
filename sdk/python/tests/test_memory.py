@@ -137,6 +137,18 @@ class MemoryTests(unittest.IsolatedAsyncioTestCase):
                                   for frame in (b"two", b"one")])
         self.assertEqual(answer["content"][0]["text"], "Done")
 
+    async def test_save_with_default_queue(self):
+        with patch.object(Path, "home", return_value=Path(self.directory)):
+            async with Memory("toy-alex") as memory:
+                memory.save(task="Read", answer="Done", screenshots=[b"one", b"two"])
+                queued, = memory.queue.glob("*.json")
+                self.assertTrue(queued.is_relative_to(self.directory))
+                self.assertEqual(await memory.flush(3), "processed")
+                self.assertFalse(queued.exists())
+        write, = self.server.writes
+        self.assertEqual(len(write["messages"][1]["content"]), 3)
+        self.assertEqual(write["messages"][2]["content"][0]["text"], "Done")
+
     async def test_failed_publish_leaves_no_partial_screenshot_file(self):
         async with Memory("toy-alex", self.directory) as memory:
             with patch("os.replace", side_effect=OSError), self.assertRaises(OSError):
