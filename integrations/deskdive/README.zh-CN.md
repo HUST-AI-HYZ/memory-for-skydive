@@ -8,7 +8,7 @@
 ./run.sh deskdive "记住我的项目代号是 maple-42。"
 ```
 
-首次运行会自动安装并读取根目录的 `.env`。未设置 `DESKDIVE_CONFIG` 时，启动脚本按示例生成临时 TOML。运行 `./run.sh deskdive --drain` 可完成待处理的写入。
+首次运行会自动安装并读取根目录的 `.env`。未设置 `DESKDIVE_CONFIG` 时，启动脚本生成 dry-run 配置。以 “Remember” 开头的请求会加上 `Task:` 前缀，交给 planner 而非 DeskDive 的本地笔记命令。运行 `./run.sh deskdive --drain` 可完成待处理的写入。
 
 在新任务中 recall 以前输入的要求、执行过的操作和看过的画面。本独立集成针对**本机、按轮次运行的 `deskdive run`**，已在 Linux/X11 和兼容 OpenAI Chat Completions 的接口上测试。默认关闭。启动脚本只为一条文字任务启用记忆，随后等待队列写完。
 

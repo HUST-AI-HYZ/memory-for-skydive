@@ -1,14 +1,31 @@
 #!/usr/bin/env bash
 set -euo pipefail
+
+usage() {
+  cat <<'USAGE'
+Usage: ./run.sh [agent] [task or options]
+  freefall "task" [options]   Typed planner (dry-run by default)
+  deskdive "task" | --drain   One typed task or finish pending writes
+  opensky ["task"] [options]  Typed CLI (interactive without a task)
+  open-skydive [options]      WebSocket brain on port 28300
+  openskydive [options]       Web console on port 29998 (default)
+USAGE
+}
+
 root=$(cd "$(dirname "$0")" && pwd -P)
 case ${1:-} in
+  -h|--help) usage; exit 0 ;;
   freefall|open-skydive|deskdive|opensky|openskydive)
     agent=$1
     shift
     export ROUTER=${ROUTER:-always} ;;
   ''|-*) agent=openskydive ;;
-  *) echo 'Usage: ./run.sh [freefall|open-skydive|deskdive|opensky|openskydive] [task or options]' >&2; exit 2 ;;
+  *) usage >&2; exit 2 ;;
 esac
+if [[ ($agent == freefall || $agent == deskdive) && $# == 0 ]]; then
+  usage >&2
+  exit 2
+fi
 
 dir=$root/integrations/$agent
 case $agent in
@@ -22,7 +39,12 @@ case $agent in
   opensky) entry=$dir/.local/opensky/bin/opensky-cli.js ;;
 esac
 if [[ ! -f $entry && ! -f $entry.exe ]]; then
-  "$dir/setup.sh" >&2
+  echo "Installing $agent on first use. This may take a few minutes..." >&2
+  if ! output=$("$dir/setup.sh" 2>&1); then
+    printf '%s\n' "$output" >&2
+    exit 1
+  fi
+  unset output
 fi
 if [[ $agent == openskydive ]]; then
   exec "$dir/run.sh" "$@"
@@ -44,6 +66,10 @@ case $agent in
     exec "$entry" serve --host 127.0.0.1 --port "${PORT:-28300}" --provider "openai-compatible:$MODEL" --decider local "$@" ;;
   deskdive)
     export OPENAI_API_KEY="$MODEL_API_KEY"
+    shopt -s nocasematch
+    if [[ $# == 1 && $1 =~ ^[[:space:]]*remember[[:space:]:] ]]; then
+      set -- "Task: $1"
+    fi
     if [[ -z ${DESKDIVE_CONFIG:-} ]]; then
       DESKDIVE_CONFIG=$(mktemp "$dir/.local/run.XXXXXXXX.toml")
       export DESKDIVE_CONFIG
@@ -57,6 +83,8 @@ for line in open(sys.argv[1]):
         print(field, "=", json.dumps(os.environ[fields[field]], ensure_ascii=False))
     else:
         print(line, end="")
+    if line.strip() == "[control]":
+        print('execution_mode = "dry_run"')
 PY
     fi
     "$dir/run.sh" "$@" ;;

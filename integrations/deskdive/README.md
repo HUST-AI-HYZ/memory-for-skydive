@@ -8,7 +8,7 @@ From the repo root, after [Quick start](../../README.md#quick-start) server setu
 ./run.sh deskdive "Remember that my project code is maple-42."
 ```
 
-First use runs setup automatically and loads the root `.env`. The launcher builds a temporary TOML from the example unless you set `DESKDIVE_CONFIG`. Use `./run.sh deskdive --drain` to finish pending writes.
+First use runs setup automatically and loads the root `.env`. The launcher generates a dry-run configuration unless you supply `DESKDIVE_CONFIG`. It labels requests beginning with “Remember” as `Task:` so they reach the planner instead of DeskDive's local notes command. Use `./run.sh deskdive --drain` to finish pending writes.
 
 Give DeskDive a memory of earlier typed requests, actions and screens. This is an independent integration for **local, turn-based `deskdive run`**, tested with OpenAI-compatible Chat Completions on Linux/X11. It is off unless the bridge is explicitly enabled. The launcher enables it for one command, then waits for pending writes.
 
