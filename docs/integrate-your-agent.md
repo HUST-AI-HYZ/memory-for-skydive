@@ -2,6 +2,12 @@
 
 [简体中文](integrate-your-agent.zh-CN.md)
 
+Using a coding agent? Give it this line:
+
+```text
+Read https://github.com/HUST-AI-HYZ/memory-for-skydive/blob/main/AGENTS.md and add Memory for Skydive to this project.
+```
+
 **Copy one file, add two calls:** `recall` before the task, `save` after it.
 
 1. In your agent's Python 3.11+ environment, run `python -m pip install httpx`.

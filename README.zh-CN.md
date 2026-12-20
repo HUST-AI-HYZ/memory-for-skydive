@@ -40,7 +40,13 @@ cp .env.example .env
 
 ## 为自己的 agent 添加记忆
 
-复制一个文件，加两次调用：任务前 `recall`，任务后 `save`。详见[接入指南](docs/integrate-your-agent.zh-CN.md)。
+在用 coding agent？把这一行发给它：
+
+```text
+Read https://github.com/HUST-AI-HYZ/memory-for-skydive/blob/main/AGENTS.md and add Memory for Skydive to this project.
+```
+
+给 agent 的接入说明见 [AGENTS.md](AGENTS.md)。手动接入请看[接入指南](docs/integrate-your-agent.zh-CN.md)。
 
 ## 两天测试结果
 

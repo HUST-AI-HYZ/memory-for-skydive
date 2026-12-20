@@ -2,6 +2,12 @@
 
 [English](integrate-your-agent.md)
 
+在用 coding agent？把这一行发给它：
+
+```text
+Read https://github.com/HUST-AI-HYZ/memory-for-skydive/blob/main/AGENTS.md and add Memory for Skydive to this project.
+```
+
 **复制一个文件，调用两次：** 任务开始前用 `recall`，结束后用 `save`。
 
 1. 在 agent 的 Python 3.11+ 环境中运行 `python -m pip install httpx`。

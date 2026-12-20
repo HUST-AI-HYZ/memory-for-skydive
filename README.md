@@ -40,7 +40,13 @@ The two similarly named agents are different projects. They both import as `open
 
 ## Add memory to your own agent
 
-Copy one file and add two calls: `recall` before the task, `save` after it. See the [integration guide](docs/integrate-your-agent.md).
+Using a coding agent? Give it this line:
+
+```text
+Read https://github.com/HUST-AI-HYZ/memory-for-skydive/blob/main/AGENTS.md and add Memory for Skydive to this project.
+```
+
+See [AGENTS.md](AGENTS.md) for the agent instructions or follow the [manual integration guide](docs/integrate-your-agent.md).
 
 ## Two-day results
 
