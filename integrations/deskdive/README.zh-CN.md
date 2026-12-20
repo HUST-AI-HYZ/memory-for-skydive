@@ -2,11 +2,19 @@
 
 [English](README.md)
 
+完成[快速开始](../../README.zh-CN.md#快速开始)中的服务配置后，在仓库根目录运行：
+
+```bash
+./run.sh deskdive "记住我的项目代号是 maple-42。"
+```
+
+首次运行会自动安装并读取根目录的 `.env`。未设置 `DESKDIVE_CONFIG` 时，启动脚本按示例生成临时 TOML。运行 `./run.sh deskdive --drain` 可完成待处理的写入。
+
 在新任务中 recall 以前输入的要求、执行过的操作和看过的画面。本独立集成针对**本机、按轮次运行的 `deskdive run`**，已在 Linux/X11 和兼容 OpenAI Chat Completions 的接口上测试。默认关闭。启动脚本只为一条文字任务启用记忆，随后等待队列写完。
 
 **隐私与安全：** 程序会操作真实桌面。请在有人监督的独立测试环境运行。agent 模型会收到 prompt、截图及 recall 到的记录；MIRIX 和 writer 会收到任务、操作、结果、最终回答及每个已完成任务最多六张截图，可能包含无关的隐私信息。recall 结果可能含敏感字段或恶意文本。标为“记录而非指令”不等于安全沙箱。请保护本地文件和进程环境，包括子程序可能继承的变量。仅使用可信服务；私有测试网络之外使用 HTTPS。不同用户不要共用身份。
 
-## 安装
+## 手动安装
 
 默认从主仓库的 `upstream/DeskDive` 子模块克隆固定版本；本地没有该提交时才从 GitHub 获取源码。只对 `.local/` 中的副本打补丁，安装依赖可能仍需联网。
 
@@ -21,7 +29,7 @@ cp deskdive.example.toml deskdive.toml
 
 修改复制出的 TOML 中的 `endpoint` 和 `model`，选择支持图像和工具调用的 Chat Completions 接口。也可用 `DESKDIVE_CONFIG` 指定其他配置文件。请先停止已有的 DeskDive 守护进程，避免命令转发到未启用本集成的进程。请在桌面浮层中亲自确认敏感操作。
 
-## 配置与使用
+### 配置与使用
 
 在启动环境中导出以下变量。建议用密钥管理工具注入凭据，**不要**把密钥写入 TOML、脚本或命令历史。
 

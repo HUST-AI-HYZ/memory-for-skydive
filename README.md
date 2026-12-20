@@ -2,9 +2,30 @@
 
 [Simplified Chinese](README.zh-CN.md)
 
-Memory for Skydive adds long-term memory to Skydive-style desktop agents. It uses [MIRIX](https://github.com/Mirix-AI/MIRIX) as its memory backend so you can ask about things you saw or did in earlier sessions. Skydive is an OpenAI product name. This is an independent project, not an official release from OpenAI, MIRIX or any upstream project.
+## Quick start
+
+```bash
+git clone --recursive https://github.com/HUST-AI-HYZ/memory-for-skydive.git
+cd memory-for-skydive
+umask 077
+cp .env.example .env
+```
+
+Set `MODEL_BASE_URL`, `MODEL` and `MODEL_API_KEY` in `.env` for an OpenAI-compatible vision model. The memory writer uses the same settings. Already running MIRIX? Set `MIRIX_URL` and `MIRIX_API_KEY` and skip the server command.
+
+```bash
+./mirix-server/setup.sh
+./run.sh freefall "Remember that my project code is maple-42."
+./run.sh freefall "What is my project code?"
+```
+
+Other agents: `./run.sh deskdive "..."`, `./run.sh opensky "..."`, `./run.sh open-skydive` (WebSocket brain), `./run.sh openskydive` (web console).
+
+First launch installs the agent. Freefall defaults to dry-run but still sends screenshots. See [shared setup](#quick-start-shared-setup) for prerequisites and user IDs.
 
 ## Supported agents
+
+Memory for Skydive adds long-term memory to Skydive-style desktop agents. It uses [MIRIX](https://github.com/Mirix-AI/MIRIX) as its memory backend so you can ask about things you saw or did in earlier sessions. Skydive is an OpenAI product name. This is an independent project, not an official release from OpenAI, MIRIX or any upstream project.
 
 | Agent | Integration language | How it connects | Guide |
 |---|---|---|---|
@@ -19,7 +40,7 @@ The two similarly named agents are different projects. They both import as `open
 
 ## Add memory to your own agent
 
-See the [integration guide](docs/integrate-your-agent.md) for the three hooks, a copyable Python client and a runnable example.
+Copy one file and add two calls: `recall` before the task, `save` after it. See the [integration guide](docs/integrate-your-agent.md).
 
 ## Two-day results
 
@@ -44,29 +65,19 @@ Passes per case (**MIRIX / base**), out of five runs each. The earlier protocol 
 
 ## Quick start: shared setup
 
-```bash
-git clone --recursive https://github.com/HUST-AI-HYZ/memory-for-skydive.git
-cd memory-for-skydive
-```
+Run the [Quick start](#quick-start) commands from the repo root. Use Bash, Git, Python 3.11 with `venv`, and Docker with Compose v2 (2.24+) for the bundled server. Freefall on Linux needs X11 and `xdotool`; DeskDive needs a Rust 2024 toolchain, opensky needs Node.js 24 and npm.
 
 The six Git submodules under `upstream/` are pinned originals. Setup clones them into `.local/` and patches only the copies. A ZIP or non-recursive clone works too: setup fetches the pinned sources from GitHub instead.
 
-Run these shared commands from the repository root. Use Bash, Git, Python 3.11 with `venv`, and Docker with Compose v2 (2.24+). For an existing MIRIX server, skip Docker and the server setup; supply its URL and API key instead.
+`.env` is a trusted Bash file; quote values. Its assignments take precedence over environment variables. Override any writer setting independently with `MIRIX_LLM_BASE_URL`, `MIRIX_LLM_MODEL` or `MIRIX_LLM_API_KEY`. For localhost see [Choosing a model](#choosing-a-model).
 
-```bash
-umask 077
-cp .env.example .env
-```
+`./mirix-server/setup.sh` builds MIRIX `df4dacd` from source, starts the API and its database and cache, and creates a private client key. Leave `MIRIX_API_KEY` blank for this server. The root launchers load the key automatically. The only optional MIRIX source change increases the configurable resource excerpt returned by search from 200 to 6,000 characters in this setup. Use `SEARCH_PATCH=0 ./mirix-server/setup.sh` for unmodified MIRIX. Stop with `./mirix-server/setup.sh down` (keeps data).
 
-Edit `.env` **before starting**. It is a trusted Bash file; keep values quoted and never share it. Set `MIRIX_LLM_BASE_URL`, `MIRIX_LLM_MODEL` and `MIRIX_LLM_API_KEY` for the memory writer. For wr-web/openskydive also set `MODEL_BASE_URL`, `MODEL` and `MODEL_API_KEY`. Replace the model placeholders. See **Choosing a model** below for local settings.
+`MIRIX_USER` defaults to the launch name for `freefall`, `open-skydive`, `deskdive` and `opensky`. wr-web/openskydive keeps `desktop` and watch-along keeps `desktop-watch`. Use a stable ID per person and agent (1–128 ASCII letters, digits, `_` or `-`). For example, leave the ID unset in `.env` and run `MIRIX_USER=freefall-alex ./run.sh freefall "..."`. An old `.env` with `MIRIX_USER=desktop` overrides every agent default.
 
-```bash
-./mirix-server/setup.sh
-```
+Named launches recall on every task by default. Set `ROUTER=cue` for cue-based recall, still the default for plain `./run.sh`.
 
-This builds MIRIX `df4dacd` from source, starts the API and its database and cache, and creates a private client key. Leave `MIRIX_API_KEY` blank for this server. The two root launchers load the key automatically. The only optional MIRIX source change increases the configurable resource excerpt returned by search from 200 to 6,000 characters in this setup. Use `SEARCH_PATCH=0 ./mirix-server/setup.sh` for unmodified MIRIX. Stop with `./mirix-server/setup.sh down` (keeps data).
-
-The root launchers are for **wr-web/openskydive and watch-along**. For the other agents, follow their setup guides in the table, running commands inside the integration directory. They do not load the root `.env` or key automatically. Supply the server URL, private key (for the bundled server, `.local/credentials/api-key`) and writer settings. Use a separate MIRIX user ID for each agent and person. For opensky and DeskDive, choose 1–128 ASCII letters, digits, `_` or `-` (e.g. `opensky-alex`). No prefix is required.
+For non-loopback HTTP on an isolated test network only, Freefall and Open Skydive require explicit opt-in via `FREEFALL_ALLOW_CLEARTEXT_BASE_URL=1` and `OPENSKYDIVE_ALLOW_CLEARTEXT_BASE_URL=1` respectively in `.env`.
 
 ## Quick start: wr-web/openskydive
 
@@ -106,7 +117,7 @@ For fully local inference with wr-web/openskydive, stop any existing Ollama serv
 OLLAMA_CONTEXT_LENGTH=65536 OLLAMA_NUM_PARALLEL=1 OLLAMA_HOST=0.0.0.0:11434 ollama serve
 ```
 
-Set both model names to `qwen3.5:9b`, both model key fields to `ollama` (a dummy value), `MODEL_BASE_URL` to `http://127.0.0.1:11434/v1` and `MIRIX_LLM_BASE_URL` to `http://host.docker.internal:11434/v1` before server setup. Watch-along cannot change how your separate assistant runs.
+Set `MODEL` to `qwen3.5:9b`, `MODEL_API_KEY` to `ollama` (a dummy value), `MODEL_BASE_URL` to `http://127.0.0.1:11434/v1` and `MIRIX_LLM_BASE_URL` to `http://host.docker.internal:11434/v1` before server setup. Watch-along cannot change how your separate assistant runs.
 
 Our small feasibility test covered the **writer**, not desktop control. With roughly 8 GB of GPU memory, it recalled 27–28 of 28 focused facts but none of 16 headlines from a long list. Median writes took about 73–90 seconds versus about 13 seconds with a hosted model. We ran each local recipe once.
 

@@ -2,13 +2,21 @@
 
 [English](README.md)
 
+完成[快速开始](../../README.zh-CN.md#快速开始)中的服务配置后，在仓库根目录运行：
+
+```bash
+./run.sh freefall "记住我的项目代号是 maple-42。"
+```
+
+首次运行会自动安装并读取根目录的 `.env`。默认以 dry-run 模式运行文字 planner。Linux 下启动脚本用 X11 和 `xdotool` 获取屏幕和指针位置，只支持 dry-run。可在任务后追加参数。
+
 仅适用于 Freefall **Python planner 的文字任务**。需要存储或 recall 的每个任务都要使用 `freefall run --mirix --text ...`。不加 `--mirix` 时，即使已设置密钥，补丁也不会连接 MIRIX。它不修改打包版应用、`serve`、语音、MCP 或实时音频模式。
 
 **平台限制：** 上游 Python CLI 的屏幕与输入接口面向 macOS 和 Windows。Linux 预览版的无界面 Rust 客户端拒绝 Drive 模式。Linux 实验使用了**仅用于测试**的 X11 输入后端，发布补丁不包含它。Linux 可安装并运行离线单元测试，但本脚本不能启用 Linux Drive。本次未实测 macOS 或 Windows 的原生输入。
 
 两天的复测使用隔离的一次性 XFCE 桌面和模拟日期。模拟用户批准了 Freefall 的每个确认请求，并在暂停询问时回答“Yes, continue.”（是的，请继续）。补丁不包含模拟时钟或自动批准功能。在真实桌面上请保留确认机制，逐项审核操作。
 
-## 安装
+## 手动安装
 
 默认从主仓库的 `upstream/freefall` 子模块克隆固定版本；本地没有该提交时才从 GitHub 获取源码。只对 `.local/` 中的副本打补丁，安装依赖可能仍需联网。
 
@@ -22,7 +30,7 @@
 
 脚本将 [Freefall 固定版本 `67d3757`](https://github.com/walidboulanouar/freefall/tree/67d375713405aab12cea4bc5eadab121d822af71)（2026 年 12 月 18 日）检出到 `.local/freefall`，检查并应用含两个新模块的 `freefall-mirix.patch`，再将可编辑源码、开发依赖和 `aiohttp` 安装到 `.local/venv`。不会覆盖已有目录。用 `PYTHON` 选择解释器，或把**尚不存在**的安装目录作为第一个参数。Windows 请用 Bash，并将虚拟环境的 `bin` 换为 `Scripts`。
 
-## 配置与使用
+### 配置与使用
 
 通过环境变量提供密钥，不要放在文件、命令行参数或任务文本中。先关闭含敏感信息的窗口。远程端点请用 HTTPS。初始化 agent 时 MIRIX 会收到**writer 的密钥**，请只连接可信服务，并分配独立、最小权限的凭据。
 

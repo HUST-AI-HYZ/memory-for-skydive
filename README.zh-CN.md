@@ -2,9 +2,30 @@
 
 [English](README.md)
 
-Memory for Skydive 为 Skydive 风格的桌面 agent 添加长期记忆。它使用 [MIRIX](https://github.com/Mirix-AI/MIRIX) 作为记忆后端，让你可以在新会话中询问以前看过或做过的事。Skydive 是 OpenAI 的产品名称。本项目独立开发，并非 OpenAI、MIRIX 或任何上游项目的官方发布。
+## 快速开始
+
+```bash
+git clone --recursive https://github.com/HUST-AI-HYZ/memory-for-skydive.git
+cd memory-for-skydive
+umask 077
+cp .env.example .env
+```
+
+在 `.env` 中填写兼容 OpenAI 接口的视觉模型的 `MODEL_BASE_URL`、`MODEL` 和 `MODEL_API_KEY`。writer 默认使用同一组配置。已有 MIRIX 服务？再填 `MIRIX_URL` 和 `MIRIX_API_KEY`，跳过启动服务的命令。
+
+```bash
+./mirix-server/setup.sh
+./run.sh freefall "记住我的项目代号是 maple-42。"
+./run.sh freefall "我的项目代号是什么？"
+```
+
+其他 agent：`./run.sh deskdive "..."`、`./run.sh opensky "..."`、`./run.sh open-skydive`（WebSocket 服务）、`./run.sh openskydive`（网页控制台）。
+
+首次启动会自动安装对应的 agent。Freefall 默认以 dry-run 模式运行，仍会发送截图。依赖和用户 ID 见[共同准备](#快速开始共同准备)。
 
 ## 支持的 agent
+
+Memory for Skydive 为 Skydive 风格的桌面 agent 添加长期记忆。它使用 [MIRIX](https://github.com/Mirix-AI/MIRIX) 作为记忆后端，让你可以在新会话中询问以前看过或做过的事。Skydive 是 OpenAI 的产品名称。本项目独立开发，并非 OpenAI、MIRIX 或任何上游项目的官方发布。
 
 | agent | 集成语言 | 接入方式 | 指南 |
 |---|---|---|---|
@@ -19,7 +40,7 @@ Memory for Skydive 为 Skydive 风格的桌面 agent 添加长期记忆。它使
 
 ## 为自己的 agent 添加记忆
 
-请参阅[接入指南](docs/integrate-your-agent.zh-CN.md)，了解三个 hook，并获取可直接复制的 Python 客户端和可运行的示例。
+复制一个文件，加两次调用：任务前 `recall`，任务后 `save`。详见[接入指南](docs/integrate-your-agent.zh-CN.md)。
 
 ## 两天测试结果
 
@@ -44,29 +65,19 @@ Memory for Skydive 为 Skydive 风格的桌面 agent 添加长期记忆。它使
 
 ## 快速开始：共同准备
 
-```bash
-git clone --recursive https://github.com/HUST-AI-HYZ/memory-for-skydive.git
-cd memory-for-skydive
-```
+在根目录运行[快速开始](#快速开始)里的命令。需要 Bash、Git、带 `venv` 的 Python 3.11 和带 Compose v2（2.24 及以上）的 Docker。已有服务时无需 Docker。Linux 下用 Freefall 需要 X11 和 `xdotool`；DeskDive 还需要 Rust 2024 工具链，opensky 需要 Node.js 24 和 npm。
 
 `upstream/` 中的六个 Git 子模块固定在原始上游版本。安装脚本将它们克隆到 `.local/`，仅对副本打补丁。下载 ZIP 或不带 `--recursive` 克隆也可以，安装脚本会从 GitHub 拉取同样的固定版本。
 
-以下共同准备命令在仓库根目录运行。需要 Bash、Git、带 `venv` 的 Python 3.11 和带 Compose v2（2.24 及以上）的 Docker。已有 MIRIX 服务时可跳过 Docker 和服务端安装，直接填写服务地址和 API 密钥。
+`.env` 是 Bash 脚本，里面的赋值优先于环境变量。配置值用引号包住。可单独设置 `MIRIX_LLM_BASE_URL`、`MIRIX_LLM_MODEL` 或 `MIRIX_LLM_API_KEY` 覆盖 writer 的默认配置。本地模型见[选择模型](#选择模型)。
 
-```bash
-umask 077
-cp .env.example .env
-```
+`./mirix-server/setup.sh` 从源码构建 MIRIX `df4dacd`，启动 API、数据库和缓存，并创建私有客户端密钥。使用此服务时将 `MIRIX_API_KEY` 留空，根目录的启动脚本会自动读取密钥。唯一的可选 MIRIX 源码补丁允许配置搜索结果中资源正文的截取长度，本配置将其从 200 个字符提高到 6,000 个。要使用未经修改的 MIRIX，请运行 `SEARCH_PATCH=0 ./mirix-server/setup.sh`。运行 `./mirix-server/setup.sh down` 停止服务并保留数据。
 
-**启动前**编辑 `.env`。这是会由 Bash 执行的可信文件，请用引号包住配置值，不要分享文件。为记忆 writer 设置 `MIRIX_LLM_BASE_URL`、`MIRIX_LLM_MODEL` 和 `MIRIX_LLM_API_KEY`。wr-web/openskydive 还需设置 `MODEL_BASE_URL`、`MODEL` 和 `MODEL_API_KEY`。请替换模型名占位符。本地配置见下文“选择模型”。
+Freefall、Open Skydive、DeskDive 和 opensky 的 `MIRIX_USER` 默认为各自的启动名称。wr-web/openskydive 仍用 `desktop`，watch-along 仍用 `desktop-watch`。每个人的每个 agent 应使用不同的固定 ID（1–128 个英文字母、数字、`_` 或 `-`）。例如在 `.env` 中不设置 ID，运行 `MIRIX_USER=freefall-alex ./run.sh freefall "..."`。旧 `.env` 中的 `MIRIX_USER=desktop` 会覆盖所有默认值。
 
-```bash
-./mirix-server/setup.sh
-```
+指定 agent 名称时默认每次都做 recall；设 `ROUTER=cue` 可改为按关键词触发。直接运行 `./run.sh` 仍按关键词触发。
 
-脚本从源码构建 MIRIX `df4dacd`，启动 API、数据库和缓存，并创建私有客户端密钥。使用此服务时将 `MIRIX_API_KEY` 留空，根目录的两个启动脚本会自动读取密钥。唯一的可选 MIRIX 源码补丁允许配置搜索结果中资源正文的截取长度，本配置将其从 200 个字符提高到 6,000 个。要使用未经修改的 MIRIX，请运行 `SEARCH_PATCH=0 ./mirix-server/setup.sh`。运行 `./mirix-server/setup.sh down` 停止服务并保留数据。
-
-根目录启动脚本适用于 **wr-web/openskydive 和 watch-along**。其他 agent 请按表中指南在各自的集成目录运行命令。它们不会自动读取根目录的 `.env` 或密钥。请按说明提供服务地址、私有密钥（随附服务的密钥位于 `.local/credentials/api-key`）和 writer 配置。请为每位用户的每个 agent 分配独立的 MIRIX 用户 ID。opensky 和 DeskDive 的 ID 长度为 1–128 个字符，仅限英文字母、数字、`_` 或 `-`（如 `opensky-alex`），无需特定前缀。
+仅在隔离测试网络中使用非本机 HTTP 地址时，Freefall 和 Open Skydive 分别需要在 `.env` 中显式设置 `FREEFALL_ALLOW_CLEARTEXT_BASE_URL=1` 和 `OPENSKYDIVE_ALLOW_CLEARTEXT_BASE_URL=1`。
 
 ## 快速开始：wr-web/openskydive
 
@@ -106,7 +117,7 @@ Linux 使用 X11，需安装 ImageMagick（`import`）和 `xdotool`。macOS 需�
 OLLAMA_CONTEXT_LENGTH=65536 OLLAMA_NUM_PARALLEL=1 OLLAMA_HOST=0.0.0.0:11434 ollama serve
 ```
 
-启动服务端前，将两个模型名都设为 `qwen3.5:9b`，两个模型密钥都设为 `ollama`（占位值），`MODEL_BASE_URL` 设为 `http://127.0.0.1:11434/v1`，`MIRIX_LLM_BASE_URL` 设为 `http://host.docker.internal:11434/v1`。watch-along 不能改变独立助手的运行方式。
+启动服务端前，将`MODEL` 设为 `qwen3.5:9b`，`MODEL_API_KEY` 设为 `ollama`（占位值），`MODEL_BASE_URL` 设为 `http://127.0.0.1:11434/v1`，`MIRIX_LLM_BASE_URL` 设为 `http://host.docker.internal:11434/v1`。watch-along 不能改变独立助手的运行方式。
 
 我们的小规模可行性测试只测了**记忆写入**，未测试桌面控制。在约 8 GB 显存下，28 项具体事实中能 recall 出 27–28 项，但长列表里的 16 条新闻标题一条也没找回。写入耗时中位数约为 73–90 秒，托管模型约为 13 秒。每种本地配置只测了一次。
 

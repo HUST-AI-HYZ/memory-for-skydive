@@ -2,11 +2,19 @@
 
 [简体中文](README.zh-CN.md)
 
+From the repo root, after [Quick start](../../README.md#quick-start) server setup:
+
+```bash
+./run.sh deskdive "Remember that my project code is maple-42."
+```
+
+First use runs setup automatically and loads the root `.env`. The launcher builds a temporary TOML from the example unless you set `DESKDIVE_CONFIG`. Use `./run.sh deskdive --drain` to finish pending writes.
+
 Give DeskDive a memory of earlier typed requests, actions and screens. This is an independent integration for **local, turn-based `deskdive run`**, tested with OpenAI-compatible Chat Completions on Linux/X11. It is off unless the bridge is explicitly enabled. The launcher enables it for one command, then waits for pending writes.
 
 **Privacy:** This controls real input. Use a supervised, disposable desktop. The agent provider receives prompts, screenshots and recalled records. MIRIX and its configured writer receive requests, actions, results, final answers and up to six screenshots per completed task, potentially including unrelated private information. Records can contain sensitive vault fields and malicious text. They are labeled as data, not instructions; this is not a sandbox. Protect the local files and process environment, including from child applications. Use trusted servers, HTTPS outside a private test network, and a separate identity for each person.
 
-## Setup
+## Manual setup
 
 By default, setup clones the pinned source from the parent repository’s `upstream/DeskDive` submodule, falling back to GitHub if the commit is unavailable locally. Only the copy under `.local/` is patched. Dependencies may still require network access.
 
@@ -21,7 +29,7 @@ Setup checks out `e7af275473f7f1c527a179fd448a9b01c5bb7a51`, checks and applies 
 
 Edit `endpoint` and `model` in the copied TOML for your image- and tool-capable Chat Completions endpoint. `DESKDIVE_CONFIG` selects another TOML. Stop any resident DeskDive daemon first: an attached prompt is not a local brain command. Keep the desktop available to confirm sensitive operations in the HUD.
 
-## Configuration and use
+### Configuration and use
 
 Export these variables in the launching environment. Use a secret manager for credentials. Do **not** put keys in the TOML, scripts or shell history.
 

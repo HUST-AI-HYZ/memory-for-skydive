@@ -2,13 +2,21 @@
 
 [简体中文](README.zh-CN.md)
 
+From the repo root, after [Quick start](../../README.md#quick-start) server setup:
+
+```bash
+./run.sh freefall "Remember that my project code is maple-42."
+```
+
+First use runs setup automatically and loads the root `.env`. This runs the typed planner in dry-run mode. On Linux the launcher uses X11 and `xdotool` for capture geometry and supports dry-run only. Pass options after the quoted task.
+
 Optional long-term memory for Freefall's **typed Python planner**. Use `freefall run --mirix --text ...` for each task to remember or recall. Without `--mirix`, even with credentials present, the patch makes no MIRIX calls. It does not modify the packaged apps, `serve`, voice, MCP or Live audio.
 
 **Platform boundary:** Freefall's Python CLI uses macOS or Windows display/input APIs. The Linux preview's headless Rust client refuses Drive. Our Linux measurements used a **test-only** X11 input backend, not included here. Setup and offline tests work on Linux; this is not a Linux Drive installer. Native macOS/Windows input was not tested here.
 
 The two-day retest used disposable, isolated XFCE desktops with simulated calendar dates. A test user approved every Freefall confirmation and answered pauses with “Yes, continue.” The patch includes neither the clock simulation nor automatic approval. Keep confirmations enabled and review each action on a real desktop.
 
-## Setup
+## Manual setup
 
 By default, setup clones the pinned source from the parent repository’s `upstream/freefall` submodule, falling back to GitHub if the commit is unavailable locally. Only the copy under `.local/` is patched. Dependencies may still require network access.
 
@@ -22,7 +30,7 @@ From this directory use Bash, Git, Python 3.11 with `venv` and network access. S
 
 Setup checks out [Freefall at `67d3757`](https://github.com/walidboulanouar/freefall/tree/67d375713405aab12cea4bc5eadab121d822af71) (2026-12-18) into `.local/freefall`, checks and applies `freefall-mirix.patch` including both new modules, and installs editable source, dev dependencies and `aiohttp` in `.local/venv`. It refuses to overwrite the target. Use `PYTHON` to choose an interpreter or pass a **new** directory as the first argument. On Windows use Bash and the venv's `Scripts` instead of `bin`.
 
-## Configuration and use
+### Configuration and use
 
 Supply secrets through the environment, never files, command arguments or task text. Close sensitive windows. Use HTTPS for remote endpoints. The MIRIX server receives **the writer credential** during initialization. Use a separate, least-privilege credential and a trusted server.
 

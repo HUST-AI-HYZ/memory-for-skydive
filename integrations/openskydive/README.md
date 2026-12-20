@@ -2,9 +2,19 @@
 
 [简体中文](README.zh-CN.md)
 
+From the repo root, after [Quick start](../../README.md#quick-start) server setup:
+
+```bash
+./run.sh openskydive
+```
+
+First use runs setup automatically and loads the root `.env`. Open `http://127.0.0.1:29998` to enter a task. Pass console options such as `--no-open` after the agent name.
+
 This [patch](ltm-mirix.patch) adds cue-based recall, a planner `recall` action, queued task and screenshot writes, note forwarding and extra destructive-action checks to [openskydive](https://github.com/wr-web/openskydive) at `8d673ee`. It is **not** for [Anil-matcha/open-skydive](../open-skydive/README.md), which uses the same Python package name. Keep the environments separate.
 
-Follow the [shared setup](../../README.md#quick-start-shared-setup) first. Set the agent and writer settings in the root `.env`. Use Python 3.11, Bash and Git; for desktop control use X11 with `xdotool` and `scrot` on Linux, or `cliclick` and Screen Recording and Accessibility permissions on macOS. Only Linux was tested.
+## Manual setup
+
+Follow the [shared setup](../../README.md#quick-start-shared-setup) first. Use Python 3.11, Bash and Git; for desktop control use X11 with `xdotool` and `scrot` on Linux, or `cliclick` and Screen Recording and Accessibility permissions on macOS. Only Linux was tested.
 
 From the repository root:
 

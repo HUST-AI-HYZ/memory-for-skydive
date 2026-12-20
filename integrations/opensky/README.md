@@ -2,9 +2,17 @@
 
 [简体中文](README.zh-CN.md)
 
+From the repo root, after [Quick start](../../README.md#quick-start) server setup:
+
+```bash
+./run.sh opensky "Remember that my project code is maple-42."
+```
+
+First use runs setup automatically and loads the root `.env`. Use Node.js 24 and npm. Omit the task for interactive mode or add `--json` for structured output.
+
 Opt-in long-term memory for **typed requests in Opensky's custom-gateway CLI**. This does not change the Electron bar, voice input or other providers. The CLI controls real desktop input. Use a separate account with nothing sensitive visible and review every approval.
 
-## Setup
+## Manual setup
 
 By default, setup clones the pinned source from the parent repository’s `upstream/opensky` submodule, falling back to GitHub if the commit is unavailable locally. Only the copy under `.local/` is patched. Dependencies may still require network access.
 
@@ -19,7 +27,7 @@ node --test tests/mirix.test.js
 
 Setup checks out `4c1b65e199a25457c8016cfb10d27100ceb5aba6` (Opensky 0.9.2), checks the pin, applies `opensky-mirix.patch`, copies `mirix.js` and installs the locked dependencies with lifecycle scripts disabled. It creates `.local/opensky`, never patches a pre-existing tree, and refuses to overwrite it. Move that directory aside to reinstall. For the upstream tests, run `(cd .local/opensky && npm run check)` on an isolated test machine; upstream uses ephemeral loopback test ports.
 
-## Configuration and first request
+### Configuration and first request
 
 Supply secrets from your environment or secret manager. Don't type keys into command lines, task text or source files. Environment variables are not loaded from a file. Use HTTPS outside trusted, isolated networks.
 
