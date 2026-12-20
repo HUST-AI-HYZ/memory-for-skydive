@@ -2,30 +2,30 @@
 
 [English](README.md)
 
-Memory for Skydive 为 Skydive 风格的桌面智能体添加长期记忆。它使用 [MIRIX](https://github.com/Mirix-AI/MIRIX) 作为记忆后端，让你可以在新会话中询问以前看过或做过的事。Skydive 是 OpenAI 的产品名称。本项目独立开发，并非 OpenAI、MIRIX 或任何上游项目的官方发布。
+Memory for Skydive 为 Skydive 风格的桌面 agent 添加长期记忆。它使用 [MIRIX](https://github.com/Mirix-AI/MIRIX) 作为记忆后端，让你可以在新会话中询问以前看过或做过的事。Skydive 是 OpenAI 的产品名称。本项目独立开发，并非 OpenAI、MIRIX 或任何上游项目的官方发布。
 
-## 支持的智能体
+## 支持的 agent
 
-| 智能体 | 集成语言 | 接入方式 | 指南 |
+| agent | 集成语言 | 接入方式 | 指南 |
 |---|---|---|---|
-| [openskydive](https://github.com/wr-web/openskydive) | Python | 在智能体循环中自动回忆、执行 `recall` 动作和后台写入 | [安装](integrations/openskydive/README.zh-CN.md) |
-| [Freefall](https://github.com/walidboulanouar/freefall) | Python | 文字版 `run --mirix`，向规划器单独提供记忆提示并采集画面 | [安装](integrations/freefall/README.zh-CN.md) |
+| [openskydive](https://github.com/wr-web/openskydive) | Python | 在 agent 循环中自动 recall、执行 `recall` 动作和后台写入 | [安装](integrations/openskydive/README.zh-CN.md) |
+| [Freefall](https://github.com/walidboulanouar/freefall) | Python | 文字版 `run --mirix`，向 planner 单独提供记忆提示并采集画面 | [安装](integrations/freefall/README.zh-CN.md) |
 | [opensky](https://github.com/saadkamal/opensky) | JavaScript | 自定义网关的文字命令行，提供记忆提示，定时及任务结束时截屏 | [安装](integrations/opensky/README.zh-CN.md) |
 | [Open Skydive](https://github.com/Anil-matcha/open-skydive) | Python | WebSocket 服务端，处理启用截屏的文字 Drive 任务 | [安装](integrations/open-skydive/README.zh-CN.md) |
-| [DeskDive](https://github.com/lymvista/DeskDive) | Rust + Python | 本地回合制 `run`，通过标准输入输出桥接，提供回忆工具和任务结束截屏 | [安装](integrations/deskdive/README.zh-CN.md) |
-| 原生 Skydive 或任意智能体 | Python | 旁观版：独立的屏幕采样进程和可搜索的本地面板 | [安装](#快速开始旁观版) |
+| [DeskDive](https://github.com/lymvista/DeskDive) | Rust + Python | 本地回合制 `run`，通过标准输入输出桥接，提供 recall 工具和任务结束截屏 | [安装](integrations/deskdive/README.zh-CN.md) |
+| 原生 Skydive 或任意 agent | Python | watch-along：独立的屏幕采样进程和可搜索的本地面板 | [安装](#快速开始watch-along) |
 
-名称相近的两个 Skydive 开源项目并不相同，但 Python 包名都是 `openskydive`，请使用独立的虚拟环境。旁观版不修改原生应用，也不访问其账号。
+名称相近的两个 Skydive 开源项目并不相同，但 Python 包名都是 `openskydive`，请使用独立的虚拟环境。watch-along 不修改原生应用，也不访问其账号。
 
-## 为自己的智能体添加记忆
+## 为自己的 agent 添加记忆
 
-请参阅[接入指南](docs/integrate-your-agent.zh-CN.md)，了解三个接入点，并获取可直接复制的 Python 客户端和可运行的示例。
+请参阅[接入指南](docs/integrate-your-agent.zh-CN.md)，了解三个 hook，并获取可直接复制的 Python 客户端和可运行的示例。
 
 ## 两天测试结果
 
 各场景的通过次数（**MIRIX / 基线**），两组各跑五次。早期方案的场景列仅列 MIRIX 通过次数。各集成的截屏方式有所不同。[^capture]
 
-| 智能体 | 屏幕事实 | 用户陈述的习惯 | 更新后的信息 | 跨应用问题 | MIRIX 合计 | 基线合计 |
+| agent | 屏幕事实 | 用户陈述的习惯 | 更新后的信息 | 跨应用问题 | MIRIX 合计 | 基线合计 |
 |---|---|---|---|---|---|---|
 | walidboulanouar/freefall @67d3757 | 5/0 | 5/0 | 5/0 | 5/0 | 20/20 | 0/20 |
 | lymvista/DeskDive @e7af275 | 5/0 | 5/0 | 5/0 | 5/0 | 20/20 | 0/20 |
@@ -35,7 +35,7 @@ Memory for Skydive 为 Skydive 风格的桌面智能体添加长期记忆。它�
 
 [^capture]: 启用 MIRIX 后，Freefall、opensky 和 Open Skydive 在符合条件的任务执行期间约每两秒采样一次，任务结束时还会尝试获取新画面。DeskDive 在任务期间不做额外采样，在 Linux X11 下会在任务结束后等待 500 毫秒再补截一张。四个集成每次写入最多发送六张不同的截图。
 
-**测试方法。** 2026 年 12 月 19 日，四个新增集成分别测试了四个[文字输入场景](examples/cases.json)，每个智能体共 40 次。基线使用未修改的固定版本，跨天保留默认状态；另一组在此基础上加入 MIRIX。两组都用 `gpt-6.1-terra`，记忆写入用 `gpt-6-luna`。每个智能体的整轮测试使用同一套固定脚本，每天新建 Linux Xvfb/XFCE 桌面，日期模拟为 12 月 16 日和 17 日。模拟用户在两组中都批准全部确认请求。第二天须达到 `done` 状态并匹配预期子串。习惯场景还须符合文件名规则，屏幕事实场景的无关后续任务不得触发回忆。崩溃和超时计为失败。
+**测试方法。** 2026 年 12 月 19 日，四个新增集成分别测试了四个[文字输入场景](examples/cases.json)，每个 agent 共 40 次。基线使用未修改的固定版本，跨天保留默认状态；另一组在此基础上加入 MIRIX。两组都用 `gpt-6.1-terra`，记忆写入用 `gpt-6-luna`。每个 agent 的整轮测试使用同一套固定脚本，每天新建 Linux Xvfb/XFCE 桌面，日期模拟为 12 月 16 日和 17 日。模拟用户在两组中都批准全部确认请求。第二天须达到 `done` 状态并匹配预期子串。习惯场景还须符合文件名规则，屏幕事实场景的无关后续任务不得触发 recall。崩溃和超时计为失败。
 
 - opensky 两组都跨天保留同一命令行会话，基线依靠自身的对话历史通过了部分习惯测试和全部信息更新测试。
 - Freefall 和 Open Skydive 的原版无头客户端拒绝桌面控制，因此使用仅供测试的 Linux 输入方式。DeskDive 和 opensky 使用原生 Linux X11。测试驱动和自动批准功能均不随插件发布。
@@ -58,7 +58,7 @@ umask 077
 cp .env.example .env
 ```
 
-**启动前**编辑 `.env`。这是会由 Bash 执行的可信文件，请用引号包住配置值，不要分享文件。为记忆写入模型设置 `MIRIX_LLM_BASE_URL`、`MIRIX_LLM_MODEL` 和 `MIRIX_LLM_API_KEY`。wr-web/openskydive 还需设置 `MODEL_BASE_URL`、`MODEL` 和 `MODEL_API_KEY`。请替换模型名占位符。本地配置见下文“选择模型”。
+**启动前**编辑 `.env`。这是会由 Bash 执行的可信文件，请用引号包住配置值，不要分享文件。为记忆 writer 设置 `MIRIX_LLM_BASE_URL`、`MIRIX_LLM_MODEL` 和 `MIRIX_LLM_API_KEY`。wr-web/openskydive 还需设置 `MODEL_BASE_URL`、`MODEL` 和 `MODEL_API_KEY`。请替换模型名占位符。本地配置见下文“选择模型”。
 
 ```bash
 ./mirix-server/setup.sh
@@ -66,7 +66,7 @@ cp .env.example .env
 
 脚本从源码构建 MIRIX `df4dacd`，启动 API、数据库和缓存，并创建私有客户端密钥。使用此服务时将 `MIRIX_API_KEY` 留空，根目录的两个启动脚本会自动读取密钥。唯一的可选 MIRIX 源码补丁允许配置搜索结果中资源正文的截取长度，本配置将其从 200 个字符提高到 6,000 个。要使用未经修改的 MIRIX，请运行 `SEARCH_PATCH=0 ./mirix-server/setup.sh`。运行 `./mirix-server/setup.sh down` 停止服务并保留数据。
 
-根目录启动脚本适用于 **wr-web/openskydive 和旁观版**。其他智能体请按表中指南在各自的集成目录运行命令。它们不会自动读取根目录的 `.env` 或密钥。请按说明提供服务地址、私有密钥（随附服务的密钥位于 `.local/credentials/api-key`）和写入模型配置。请为每位用户的每个智能体分配独立的 MIRIX 用户 ID。opensky 和 DeskDive 的 ID 长度为 1–128 个字符，仅限英文字母、数字、`_` 或 `-`（如 `opensky-alex`），无需特定前缀。
+根目录启动脚本适用于 **wr-web/openskydive 和 watch-along**。其他 agent 请按表中指南在各自的集成目录运行命令。它们不会自动读取根目录的 `.env` 或密钥。请按说明提供服务地址、私有密钥（随附服务的密钥位于 `.local/credentials/api-key`）和 writer 配置。请为每位用户的每个 agent 分配独立的 MIRIX 用户 ID。opensky 和 DeskDive 的 ID 长度为 1–128 个字符，仅限英文字母、数字、`_` 或 `-`（如 `opensky-alex`），无需特定前缀。
 
 ## 快速开始：wr-web/openskydive
 
@@ -77,9 +77,9 @@ Linux 使用 X11，需安装 `xdotool` 和 `scrot`。macOS 需安装 `cliclick`�
 ./run.sh
 ```
 
-安装脚本检出 openskydive `8d673ee`，应用[补丁](integrations/openskydive/ltm-mirix.patch)并安装到 `.venv`。若控制台没有自动打开，请访问 `http://127.0.0.1:29998`。**智能体会实际操作鼠标和键盘。** 建议使用单独的系统账号，从严格策略开始并全程监督。可在控制台停止任务，或按 Ctrl-C 退出。试着说“记住我们的项目叫 Blue Heron”，再开一个任务询问项目名。
+安装脚本检出 openskydive `8d673ee`，应用[补丁](integrations/openskydive/ltm-mirix.patch)并安装到 `.venv`。若控制台没有自动打开，请访问 `http://127.0.0.1:29998`。**agent 会实际操作鼠标和键盘。** 建议使用单独的系统账号，从严格策略开始并全程监督。可在控制台停止任务，或按 Ctrl-C 退出。试着说“记住我们的项目叫 Blue Heron”，再开一个任务询问项目名。
 
-## 快速开始：旁观版
+## 快速开始：watch-along
 
 Linux 使用 X11，需安装 ImageMagick（`import`）和 `xdotool`。macOS 需给终端授予屏幕录制权限，并允许通过自动化访问 System Events 以获取窗口标题。无需安装 openskydive。
 
@@ -96,9 +96,9 @@ Linux 使用 X11，需安装 ImageMagick（`import`）和 `xdotool`。macOS 需�
 
 ## 选择模型
 
-可使用任何支持图像输入和工具调用的 OpenAI 兼容端点，密钥由你自己提供。智能体和写入端可使用不同模型。写入端的地址必须**能从容器内访问**，智能体的地址则需从桌面访问。
+可使用任何支持图像输入和工具调用的 OpenAI 兼容端点，密钥由你自己提供。agent 和 writer 可使用不同模型。writer 的地址必须**能从容器内访问**，agent 的地址则需从桌面访问。
 
-细节记得准不准，很大程度上取决于**写入端**模型，因为它要从截图里读出小字。我们做过一个小测试：让几个模型照着同一张真实截图抄一张论文表格，结果从每次都一字不差，到反复抄错数字和名称都有。如果需要准确的数字，请选用较强的视觉模型做写入端。
+细节记得准不准，很大程度上取决于 **writer** 模型，因为它要从截图里读出小字。我们做过一个小测试：让几个模型照着同一张真实截图抄一张论文表格，结果从每次都一字不差，到反复抄错数字和名称都有。如果需要准确的数字，请选用较强的视觉模型做 writer。
 
 若要让 wr-web/openskydive 完全在本地推理，先停止已有的 Ollama 服务，再启动并**明确设置 65,536 个词元的上下文长度**。在监听所有网络接口**之前**，先通过防火墙将 11434 端口的访问范围限制为本机和 Docker 网络。在第二个终端运行 `ollama pull qwen3.5:9b`。
 
@@ -106,31 +106,31 @@ Linux 使用 X11，需安装 ImageMagick（`import`）和 `xdotool`。macOS 需�
 OLLAMA_CONTEXT_LENGTH=65536 OLLAMA_NUM_PARALLEL=1 OLLAMA_HOST=0.0.0.0:11434 ollama serve
 ```
 
-启动服务端前，将两个模型名都设为 `qwen3.5:9b`，两个模型密钥都设为 `ollama`（占位值），`MODEL_BASE_URL` 设为 `http://127.0.0.1:11434/v1`，`MIRIX_LLM_BASE_URL` 设为 `http://host.docker.internal:11434/v1`。旁观版不能改变独立助手的运行方式。
+启动服务端前，将两个模型名都设为 `qwen3.5:9b`，两个模型密钥都设为 `ollama`（占位值），`MODEL_BASE_URL` 设为 `http://127.0.0.1:11434/v1`，`MIRIX_LLM_BASE_URL` 设为 `http://host.docker.internal:11434/v1`。watch-along 不能改变独立助手的运行方式。
 
-我们的小规模可行性测试只测了**记忆写入**，未测试桌面控制。在约 8 GB 显存下，28 项具体事实能回忆起 27–28 项，但长列表里的 16 条新闻标题一条也没找回。写入耗时中位数约为 73–90 秒，托管模型约为 13 秒。每种本地配置只测了一次。
+我们的小规模可行性测试只测了**记忆写入**，未测试桌面控制。在约 8 GB 显存下，28 项具体事实中能 recall 出 27–28 项，但长列表里的 16 条新闻标题一条也没找回。写入耗时中位数约为 73–90 秒，托管模型约为 13 秒。每种本地配置只测了一次。
 
 ## 费用估算
 
-按测试时托管模型的公开价格估算，旁观版每天写入 300 次约需 **1–1.5 美元**，不含助手本身的费用。在小规模测试中，wr-web/openskydive 的 `lite` 和 `allday` 写入成本比默认模式分别低约 19% 和 13%。每次写入可能在多次模型调用中重复发送截图。实际费用取决于模型、屏幕活动和重试次数。本地推理消耗本机算力和电力。
+按测试时托管模型的公开价格估算，watch-along 每天写入 300 次约需 **1–1.5 美元**，不含助手本身的费用。在小规模测试中，wr-web/openskydive 的 `lite` 和 `allday` 写入成本比默认模式分别低约 19% 和 13%。每次写入可能在多次模型调用中重复发送截图。实际费用取决于模型、屏幕活动和重试次数。本地推理消耗本机算力和电力。
 
 ## 隐私和控制
 
-使用随附的服务端时，除了调用你选择的模型端点，本插件的数据都保留在本地。调用内容可能包含截图、任务和回忆出的文字。MIRIX 会收到写入模型的凭据。MIRIX 还会把收到的截图以图片文件的形式保存在它的 Docker 数据卷里，和文字记忆放在一起。请保护 `.env`、`.local`、Docker 数据卷、队列和日志。本地面板和控制台没有身份验证。启动前请关闭敏感窗口。每个智能体都有自己的数据处理方式。待写入队列可能以明文保存截图。四个新增集成都可能发送规划器没看到的画面，包括无关窗口和通知。请把回忆内容视为不可信的记录，而非指令。
+使用随附的服务端时，除了调用你选择的模型端点，本插件的数据都保留在本地。调用内容可能包含截图、任务和 recall 出的文字。MIRIX 会收到 writer 的凭据。MIRIX 还会把收到的截图以图片文件的形式保存在它的 Docker 数据卷里，和文字记忆放在一起。请保护 `.env`、`.local`、Docker 数据卷、队列和日志。本地面板和控制台没有身份验证。启动前请关闭敏感窗口。每个 agent 都有自己的数据处理方式。待写入队列可能以明文保存截图。四个新增集成都可能发送 planner 没看到的画面，包括无关窗口和通知。请把 recall 内容视为不可信的记录，而非指令。
 
-旁观版每 4 秒检查一次屏幕，只保留有变化的画面。通常每批最多 6 张，入队间隔至少 90 秒（`WATCH_GAP`），每天最多 300 批（`WATCH_DAILY_MAX`，按 UTC 计，重启后重新计数）。退出时可能提前发送未满的一批。**暂停**会停止新的截屏，但不会取消待写入内容。检测到前台密码管理器或面板时会跳过截屏（`WATCH_SKIP` 控制应用名和标题的匹配规则）。无法读取标题或敏感窗口在后台可见时，过滤可能失效。
+watch-along 每 4 秒检查一次屏幕，只保留有变化的画面。通常每批最多 6 张，入队间隔至少 90 秒（`WATCH_GAP`），每天最多 300 批（`WATCH_DAILY_MAX`，按 UTC 计，重启后重新计数）。退出时可能提前发送未满的一批。**暂停**会停止新的截屏，但不会取消待写入内容。检测到前台密码管理器或面板时会跳过截屏（`WATCH_SKIP` 控制应用名和标题的匹配规则）。无法读取标题或敏感窗口在后台可见时，过滤可能失效。
 
 ## 工作原理
 
-MIRIX 通过多个智能体管理核心、情景、语义、程序、资源和知识库六种记忆。wr-web/openskydive 和旁观版都使用 BM25，合并整句和单个关键词的搜索结果，默认使用不同的记忆用户。wr-web/openskydive 识别对过去的指代，将任务历史和截图写入磁盘队列，并单独转发新加的“记住”笔记。参阅[配置和测试](docs/usage.md)及[两天示例](examples/README.md)。
+MIRIX 通过多个 agent 管理核心、情景、语义、程序、资源和知识库六种记忆。wr-web/openskydive 和 watch-along 都使用 BM25，合并整句和单个关键词的搜索结果，默认使用不同的记忆用户。wr-web/openskydive 识别对过去的指代，将任务历史和截图写入磁盘队列，并单独转发新加的“记住”笔记。参阅[配置和测试](docs/usage.md)及[两天示例](examples/README.md)。
 
 ## 已知限制
 
-- 短暂出现的画面可能落在采样间隙，也可能因每次写入最多保留六张截图而被舍弃。页面刷新可能晚于最后一次截屏。Open Skydive 最多等待一秒获取客户端的新画面，超时后尽可能使用任务期间的最后一帧。
+- 短暂出现的画面可能落在采样间隙，也可能因每次写入最多保留六张截图而被舍弃。页面刷新可能晚于最后一次截屏。Open Skydive 最多等待一秒获取客户端的新画面，超时后尽可能使用任务期间的最后一个 frame。
 - 测试中的记忆以英文存储。非英文关键词、长列表以及截取范围之外的细节可能查不到。
-- 旁观版只能看到屏幕像素和前台窗口信息，听不到语音，也不知道是谁在操作。采样间隙的内容可能被遗漏。
-- 写入端可能看错截图里的小字。在我们一小时的会话中，它把一张论文表格里的一个模型名和一个数字记错了，简短的摘要式记忆里还另有错误。重要的数字请回原始来源核对。
-- 回忆和动作检查依赖启发式规则。标注错误的点击可能被放行。
+- watch-along 只能看到屏幕像素和前台窗口信息，听不到语音，也不知道是谁在操作。采样间隙的内容可能被遗漏。
+- writer 可能看错截图里的小字。在我们一小时的会话中，它把一张论文表格里的一个模型名和一个数字记错了，简短的摘要式记忆里还另有错误。重要的数字请回原始来源核对。
+- recall 和动作检查依赖启发式规则。标注错误的点击可能被放行。
 
 ## 后续计划
 
@@ -141,7 +141,7 @@ MIRIX 通过多个智能体管理核心、情景、语义、程序、资源和�
 
 ## 致谢和引用
 
-记忆系统：[Mirix-AI/MIRIX](https://github.com/Mirix-AI/MIRIX)。桌面智能体：[wr-web/openskydive](https://github.com/wr-web/openskydive)、[walidboulanouar/freefall](https://github.com/walidboulanouar/freefall)、[saadkamal/opensky](https://github.com/saadkamal/opensky)、[Anil-matcha/open-skydive](https://github.com/Anil-matcha/open-skydive) 和 [lymvista/DeskDive](https://github.com/lymvista/DeskDive)。
+记忆系统：[Mirix-AI/MIRIX](https://github.com/Mirix-AI/MIRIX)。桌面 agent：[wr-web/openskydive](https://github.com/wr-web/openskydive)、[walidboulanouar/freefall](https://github.com/walidboulanouar/freefall)、[saadkamal/opensky](https://github.com/saadkamal/opensky)、[Anil-matcha/open-skydive](https://github.com/Anil-matcha/open-skydive) 和 [lymvista/DeskDive](https://github.com/lymvista/DeskDive)。
 
 - Yu Wang 和 Xi Chen（2025）。[MIRIX: Multi-Agent Memory System for LLM-Based Agents](https://arxiv.org/abs/2507.07957)。
 - Wei-Chieh Huang、Weizhi Zhang、Jiayan Nan、Peng Xia 和 Yu Wang（2026）。[MIRIX-2.0: Multi-Agent Memory System](https://arxiv.org/abs/2611.12068)。

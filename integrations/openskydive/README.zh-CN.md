@@ -2,9 +2,9 @@
 
 [English](README.md)
 
-[补丁](ltm-mirix.patch)为 [openskydive](https://github.com/wr-web/openskydive) 的 `8d673ee` 版本增加按提示词回忆、规划器 `recall` 动作、任务和截图写入队列、笔记转发及额外的破坏性操作检查。它**不适用于** [Anil-matcha/open-skydive](../open-skydive/README.zh-CN.md)。二者的 Python 包同名，请使用独立的环境。
+[补丁](ltm-mirix.patch)为 [openskydive](https://github.com/wr-web/openskydive) 的 `8d673ee` 版本增加根据 prompt 自动 recall、planner 的 `recall` 动作、任务和截图写入队列、笔记转发及额外的破坏性操作检查。它**不适用于** [Anil-matcha/open-skydive](../open-skydive/README.zh-CN.md)。二者的 Python 包同名，请使用独立的环境。
 
-请先完成[共同准备](../../README.zh-CN.md#快速开始共同准备)，在根目录 `.env` 中配置智能体和记忆写入模型。需要 Python 3.11、Bash 和 Git。桌面控制在 Linux 上需要 X11、`xdotool` 和 `scrot`；在 macOS 上需要 `cliclick`、屏幕录制和辅助功能权限。仅在 Linux 上测试过。
+请先完成[共同准备](../../README.zh-CN.md#快速开始共同准备)，在根目录 `.env` 中配置 agent 和记忆 writer。需要 Python 3.11、Bash 和 Git。桌面控制在 Linux 上需要 X11、`xdotool` 和 `scrot`；在 macOS 上需要 `cliclick`、屏幕录制和辅助功能权限。仅在 Linux 上测试过。
 
 在仓库根目录运行：
 
