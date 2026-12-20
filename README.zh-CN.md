@@ -2,6 +2,8 @@
 
 [English](README.md)
 
+Memory for Skydive 为 Skydive 风格的桌面 agent 添加长期记忆。它使用 [MIRIX](https://github.com/Mirix-AI/MIRIX) 作为记忆后端，让你可以在新会话中询问以前看过或做过的事。Skydive 是 OpenAI 的产品名称。本项目独立开发，并非 OpenAI、MIRIX 或任何上游项目的官方发布。
+
 ## 快速开始
 
 ```bash
@@ -24,8 +26,6 @@ cp .env.example .env
 首次启动会自动安装对应的 agent。Freefall 默认以 dry-run 模式运行，仍会发送截图。依赖和用户 ID 见[共同准备](#快速开始共同准备)。
 
 ## 支持的 agent
-
-Memory for Skydive 为 Skydive 风格的桌面 agent 添加长期记忆。它使用 [MIRIX](https://github.com/Mirix-AI/MIRIX) 作为记忆后端，让你可以在新会话中询问以前看过或做过的事。Skydive 是 OpenAI 的产品名称。本项目独立开发，并非 OpenAI、MIRIX 或任何上游项目的官方发布。
 
 | agent | 集成语言 | 接入方式 | 指南 |
 |---|---|---|---|

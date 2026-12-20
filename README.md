@@ -2,6 +2,8 @@
 
 [Simplified Chinese](README.zh-CN.md)
 
+Memory for Skydive adds long-term memory to Skydive-style desktop agents. It uses [MIRIX](https://github.com/Mirix-AI/MIRIX) as its memory backend so you can ask about things you saw or did in earlier sessions. Skydive is an OpenAI product name. This is an independent project, not an official release from OpenAI, MIRIX or any upstream project.
+
 ## Quick start
 
 ```bash
@@ -24,8 +26,6 @@ Other agents: `./run.sh deskdive "..."`, `./run.sh opensky "..."`, `./run.sh ope
 First launch installs the agent. Freefall defaults to dry-run but still sends screenshots. See [shared setup](#quick-start-shared-setup) for prerequisites and user IDs.
 
 ## Supported agents
-
-Memory for Skydive adds long-term memory to Skydive-style desktop agents. It uses [MIRIX](https://github.com/Mirix-AI/MIRIX) as its memory backend so you can ask about things you saw or did in earlier sessions. Skydive is an OpenAI product name. This is an independent project, not an official release from OpenAI, MIRIX or any upstream project.
 
 | Agent | Integration language | How it connects | Guide |
 |---|---|---|---|
