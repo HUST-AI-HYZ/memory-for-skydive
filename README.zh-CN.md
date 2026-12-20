@@ -132,6 +132,13 @@ MIRIX 通过多个智能体管理核心、情景、语义、程序、资源和�
 - 写入端可能看错截图里的小字。在我们一小时的会话中，它把一张论文表格里的一个模型名和一个数字记错了，简短的摘要式记忆里还另有错误。重要的数字请回原始来源核对。
 - 回忆和动作检查依赖启发式规则。标注错误的点击可能被放行。
 
+## 后续计划
+
+- 针对每个开源 Skydive 做更深的定制记忆。
+- 语音记忆：记住你说过的话，不只是屏幕上的内容。
+- 用户偏好：越用越懂你的习惯。
+- 为 Skydive 类 computer-use agent 做长期记忆评测，横向比较不同的记忆系统。
+
 ## 致谢和引用
 
 记忆系统：[Mirix-AI/MIRIX](https://github.com/Mirix-AI/MIRIX)。桌面智能体：[wr-web/openskydive](https://github.com/wr-web/openskydive)、[walidboulanouar/freefall](https://github.com/walidboulanouar/freefall)、[saadkamal/opensky](https://github.com/saadkamal/opensky)、[Anil-matcha/open-skydive](https://github.com/Anil-matcha/open-skydive) 和 [lymvista/DeskDive](https://github.com/lymvista/DeskDive)。

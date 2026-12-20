@@ -132,6 +132,13 @@ MIRIX uses multiple agents for core, episodic, semantic, procedural, resource an
 - The writer can misread small text in screenshots. In our one-hour session it stored a model name and a number from a paper table incorrectly, and short summary memories added further errors. Check important numbers against the original source.
 - Recall and action checks are heuristic. A mislabeled click may pass.
 
+## Roadmap
+
+- Memory tailored to each open-source Skydive agent.
+- Voice memory: remember what you said, not only what was on screen.
+- Preferences that build up as you use it.
+- A long-horizon benchmark for memory in Skydive-style computer-use agents, comparing memory systems.
+
 ## Credits and citations
 
 Memory: [Mirix-AI/MIRIX](https://github.com/Mirix-AI/MIRIX). Desktop agents: [wr-web/openskydive](https://github.com/wr-web/openskydive), [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall), [saadkamal/opensky](https://github.com/saadkamal/opensky), [Anil-matcha/open-skydive](https://github.com/Anil-matcha/open-skydive) and [lymvista/DeskDive](https://github.com/lymvista/DeskDive).
