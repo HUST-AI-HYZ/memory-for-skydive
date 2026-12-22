@@ -17,8 +17,8 @@ and ImageMagick `import` on Linux.
 
 Settings (environment): MIRIX_URL, MIRIX_API_KEY, MIRIX_USER, MIRIX_LLM_BASE_URL, MIRIX_LLM_API_KEY,
 MIRIX_LLM_MODEL; WATCH_EVERY (s between screenshots, 4), WATCH_BATCH (screenshots per write, 6), WATCH_GAP (least s
-between writes, 90), WATCH_FLUSH (s after which a partial batch goes out, 45), WATCH_DIFF (0-255, 4.0),
-WATCH_DAILY_MAX (batches per UTC day while running, 300; 0 = no cap), WATCH_SKIP (regex on detected foreground names),
+between writes, 90), WATCH_FLUSH (s after which a partial batch goes out, 45), WATCH_DIFF (0-255, 3; how much
+one of 16 x 9 screen tiles must change), WATCH_DAILY_MAX (batches per UTC day while running, 300; 0 = no cap), WATCH_SKIP (regex on detected foreground names),
 PANEL_PORT (29990), WATCH_DIR (state and log, ~/.mirix-watch), TIME_SHIFT_HOURS (0; for laying down "yesterday").
 """
 from __future__ import annotations
@@ -30,13 +30,13 @@ from typing import Any
 
 import aiohttp
 from aiohttp import web
-from PIL import Image
+from PIL import Image, ImageChops
 
 E = os.environ.get
 URL, KEY, USER = E("MIRIX_URL", "http://127.0.0.1:8531").rstrip("/"), E("MIRIX_API_KEY", ""), E("MIRIX_USER", "me")
 LLM = {"model": E("MIRIX_LLM_MODEL", "your-writer-model"), "model_endpoint_type": "openai", "api_key": E("MIRIX_LLM_API_KEY", ""),
        "model_endpoint": E("MIRIX_LLM_BASE_URL", "https://api.openai.com/v1"), "context_window": 128000}
-EVERY, BATCH, FLUSH, DIFF = float(E("WATCH_EVERY", "4")), int(E("WATCH_BATCH", "6")), float(E("WATCH_FLUSH", "45")), float(E("WATCH_DIFF", "4.0"))
+EVERY, BATCH, FLUSH, DIFF = float(E("WATCH_EVERY", "4")), int(E("WATCH_BATCH", "6")), float(E("WATCH_FLUSH", "45")), float(E("WATCH_DIFF", "3"))
 GAP, DAILY_MAX = float(E("WATCH_GAP", "90")), int(E("WATCH_DAILY_MAX", "300"))
 SKIP = re.compile(E("WATCH_SKIP", r"1password|bitwarden|dashlane|lastpass|nordpass|proton\s*pass|keychain|passwords|\u5bc6\u7801"), re.I)
 PORT, SHIFT = int(E("PANEL_PORT", "29990")), float(E("TIME_SHIFT_HOURS", "0"))
@@ -73,12 +73,19 @@ def capture() -> bytes:
     return out.getvalue()
 
 
-def signature(jpeg: bytes) -> bytes:
-    return Image.open(io.BytesIO(jpeg)).convert("L").resize((64, 36)).tobytes()
+def signature(jpeg: bytes) -> Image.Image:
+    """The screen in grayscale, without its top and bottom edge: that is where the clock is."""
+    img = Image.open(io.BytesIO(jpeg)).convert("L")
+    return img.crop((0, img.height * 4 // 100, img.width, img.height * 95 // 100))
 
 
-def changed(a: bytes | None, b: bytes) -> bool:
-    return a is None or sum(abs(x - y) for x, y in zip(a, b)) / len(b) > DIFF
+def changed(a: Image.Image | None, b: Image.Image) -> bool:
+    """Whether any of 16 x 9 tiles changed by more than DIFF on average. A mean over the whole screen would miss a
+    line rewritten inside a window. A blinking caret stays below the default. The captures contain no mouse pointer."""
+    if a is None or a.size != b.size:
+        return True
+    tiles = ImageChops.difference(a, b).resize((16, 9), Image.Resampling.BOX)
+    return tiles.getextrema()[1] > DIFF
 
 
 def spread(items: list[Any], n: int) -> list[Any]:
@@ -231,7 +238,7 @@ def _count_today() -> bool:
 
 
 async def watcher(stop: asyncio.Event) -> None:
-    last: bytes | None = None
+    last: Image.Image | None = None
     buf: list[tuple[datetime, str, bytes]] = []
     last_sent = 0.0
     while not stop.is_set():
