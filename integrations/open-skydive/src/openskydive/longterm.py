@@ -121,6 +121,14 @@ def merge_hits(found: list[list[dict[str, Any]]], limit: int = 8) -> list[dict[s
 
 
 # --------------------------------------------------------------------------- rendering
+def blank_secrets(text: str, vault: list[dict[str, Any]]) -> str:
+    """MIRIX can repeat a credential in its other memories. Take the values of secret vault entries out of those too."""
+    for item in vault:
+        if is_secret(item) and len(str(item["secret_value"])) > 3:
+            text = text.replace(str(item["secret_value"]), "[hidden]")
+    return text
+
+
 def excerpt(text: str, words: list[str], limit: int = 2000) -> str:
     """At most limit characters of a long text: around the words searched for, or else its beginning."""
     low, step = text.lower(), max(1, limit // 4)
@@ -465,6 +473,10 @@ class LongTermMemory:
             {k: excerpt(v, words) if isinstance(v, str) else v for k, v in hit.items()} for hit in merge_hits(good)
         ]}
 
+    async def _vault(self) -> list[dict[str, Any]]:
+        params = {"user_id": self.user, "query": "", "memory_type": "knowledge_vault", "search_method": "bm25", "limit": "1000"}
+        return (await self._get("/memory/search", params) or {}).get("results") or []
+
     async def recall(self, query: str) -> Recalled:
         t0 = time.time()
         try:
@@ -500,6 +512,8 @@ class LongTermMemory:
                     self._spawn(self._refresh_brief())
             hits = [] if isinstance(found, Exception) else (found or {}).get("results") or []
             text, counts = render(resp, hits)
+            if not isinstance(found, Exception):
+                text = blank_secrets(text, await self._vault())
             waiting = self._not_yet_saved()
             if waiting:
                 counts["just_now"] = len(waiting)

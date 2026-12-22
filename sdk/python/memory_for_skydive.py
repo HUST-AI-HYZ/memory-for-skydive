@@ -60,6 +60,14 @@ def is_secret(item) -> bool:
     return str(item.get("sensitivity")).lower() == "high" or bool(_SECRET.search(kind))
 
 
+def blank_secrets(text: str, vault) -> str:
+    """MIRIX can repeat a credential in its other memories. Take the values of secret vault entries out of those too."""
+    for item in vault:
+        if is_secret(item) and len(str(item["secret_value"])) > 3:
+            text = text.replace(str(item["secret_value"]), "[hidden]")
+    return text
+
+
 def excerpt(text: str, words: list[str], limit: int = 2000) -> str:
     """At most limit characters of a long text: around the words searched for, or else its beginning."""
     low, step = text.lower(), max(1, limit // 4)
@@ -176,9 +184,9 @@ class Memory:
                 self._agent = agent["id"]
             return self._agent
 
-    async def _search(self, query):
+    async def _search(self, query, memory_type="all", limit=8):
         response = await self._http.get("/memory/search", params={
-            "user_id": self.user, "query": query, "memory_type": "all", "search_method": "bm25", "limit": 8,
+            "user_id": self.user, "query": query, "memory_type": memory_type, "search_method": "bm25", "limit": limit,
         })
         response.raise_for_status()
         return response.json().get("results") or []
@@ -193,7 +201,8 @@ class Memory:
                 words = search_terms(task)
                 queries = dict.fromkeys([task.strip(), *words])
                 groups = await asyncio.gather(*(self._search(query) for query in queries), return_exceptions=True)
-                return format_recall((group for group in groups if isinstance(group, list)), words)
+                hint = format_recall((group for group in groups if isinstance(group, list)), words)
+                return hint and blank_secrets(hint, await self._search("", "knowledge_vault", 1000))
         except (httpx.HTTPError, TimeoutError, ValueError, RuntimeError):
             return ""
 

@@ -25,8 +25,11 @@ PAGE = "Introduction. " * 400 + "Table 3, Cedar ablation: <b>57.78</b>" + " More
 
 
 async def mirix(http, method, path, timeout=600, **kwargs):
+    if path == "/memory/search" and kwargs["params"]["memory_type"] == "knowledge_vault":
+        return {"results": HITS}
     if path == "/memory/search":
-        return {"results": [*HITS, {"id": "3", "memory_type": "resource", "title": "A paper", "content": PAGE}]}
+        return {"results": [*HITS, {"id": "3", "memory_type": "resource", "title": "A paper", "content": PAGE},
+                            {"id": "4", "memory_type": "episodic", "details": "Signed in with hunter2"}]}
     return {"id": "mock-agent"}
 
 
@@ -70,6 +73,7 @@ class PanelTests(unittest.IsolatedAsyncioTestCase):
         page = await self.page(q="storage")
         self.assertIn("$4.50 per TB per month", page)
         self.assertNotIn("hunter2", page)
+        self.assertIn("Signed in with [hidden]", page)
         self.assertIn("1 hidden", page)
 
     async def test_a_long_record_shows_the_match_and_opens_to_its_full_text(self):

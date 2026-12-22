@@ -45,7 +45,9 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         if url.path != "/memory/search" or self.headers.get("X-API-Key") != "mock-client":
             return self.reply({}, 403)
-        params = parse_qs(url.query)
+        params = parse_qs(url.query, keep_blank_values=True)
+        if params["memory_type"] == ["knowledge_vault"]:
+            return self.reply({"results": self.server.vault})
         self.server.searches.append(params)
         results = self.server.hits.get(params["query"][0], [])
         self.reply({"results": results})
@@ -79,6 +81,7 @@ class MemoryTests(unittest.IsolatedAsyncioTestCase):
         self.server.searches = []
         self.server.writes = []
         self.server.hits = {}
+        self.server.vault = []
         self.server.failures = []
         self.directory = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.dict(os.environ, {
@@ -133,8 +136,11 @@ class MemoryTests(unittest.IsolatedAsyncioTestCase):
             {**entry, "id": "2", "entry_type": "payment_detail", "sensitivity": "high", "secret_value": "4111"},
             {**entry, "id": "3", "entry_type": "pricing", "sensitivity": "low", "secret_value": "$4.50 per TB"},
         ]
+        self.server.vault = self.server.hits["Storage"][:1]
+        self.server.hits["Storage"].append({"id": "4", "memory_type": "episodic", "details": "The key was sk-demo."})
         async with Memory("toy-alex", self.directory) as memory:
             hint = await memory.recall("Storage")
+        self.assertIn("The key was [hidden].", hint)
         self.assertIn("$4.50 per TB", hint)
         self.assertNotIn("sk-demo", hint)
         self.assertNotIn("4111", hint)

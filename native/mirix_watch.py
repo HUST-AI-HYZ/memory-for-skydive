@@ -169,6 +169,14 @@ def merge_hits(found: list[list[dict[str, Any]]], limit: int = 8) -> list[dict[s
 
 
 
+def blank_secrets(text: str, vault: list[dict[str, Any]]) -> str:
+    """MIRIX can repeat a credential in its other memories. Take the values of secret vault entries out of those too."""
+    for item in vault:
+        if is_secret(item) and len(str(item["secret_value"])) > 3:
+            text = text.replace(str(item["secret_value"]), "[hidden]")
+    return text
+
+
 def excerpt(text: str, words: list[str], limit: int) -> str:
     """At most limit characters of a long text: around the words searched for, or else its beginning."""
     low, step = text.lower(), max(1, limit // 4)
@@ -312,9 +320,8 @@ h2{font-size:14px;text-transform:uppercase;letter-spacing:1.2px;color:#6b675f;ma
 <button>Search</button></form>%s</main></body></html>"""
 
 
-def value(text: Any, words: list[str], limit: int = 2500) -> str:
+def value(text: str, words: list[str], limit: int) -> str:
     """One stored field as HTML. A long one shows the part that matches the search and opens to its full text."""
-    text = str(text or "")
     if len(text) <= limit:
         return html.escape(text)
     return (f"{html.escape(excerpt(text, words, limit))}…<details><summary>Show all {len(text):,} characters</summary>"
@@ -332,6 +339,12 @@ async def panel(request: web.Request) -> web.Response:
     parts: list[str] = []
     try:
         await ensure(http)
+        vault = (await call(http, "GET", "/memory/search", timeout=60, params={"user_id": USER, "query": "",
+                 "memory_type": "knowledge_vault", "search_method": "bm25", "limit": "1000"}) or {}).get("results") or []
+
+        def show(text: Any, words: list[str], limit: int = 2500) -> str:
+            return value(blank_secrets(str(text or ""), vault), words, limit)
+
         if q:                                          # keyword search plus the profile: no model call, a few hundredths of a second
             words = search_terms(q)
             asks = list(dict.fromkeys([q, *words]))
@@ -348,7 +361,7 @@ async def panel(request: web.Request) -> web.Response:
                 parts.append(f'<p class="empty">{len(hidden)} hidden: a password, key or other sensitive entry.</p>')
             for h in hits:
                 when = str(h.get("occurred_at") or h.get("timestamp") or "")[:16].replace("T", " ")
-                parts.append(card(str(h.get("memory_type", "memory")).replace("_", " "), when, [value(h[k], words) for k in FIELDS if h.get(k)]))
+                parts.append(card(str(h.get("memory_type", "memory")).replace("_", " "), when, [show(h[k], words) for k in FIELDS if h.get(k)]))
             if not hits:
                 parts.append('<p class="empty">Nothing in memory matches this.</p>')
         events = json.loads(BRIEF.read_text(encoding="utf-8")).get("events", []) if BRIEF.exists() else []
@@ -356,7 +369,7 @@ async def panel(request: web.Request) -> web.Response:
             _tasks["brief"] = asyncio.create_task(refresh_brief(http))
         parts.append("<h2>Latest events</h2>")
         for e in events[:5]:
-            parts.append(card("event", str(e.get("timestamp", ""))[:16].replace("T", " "), [value(e.get("summary"), []), value(e.get("details"), [], 500)], "ev"))
+            parts.append(card("event", str(e.get("timestamp", ""))[:16].replace("T", " "), [show(e.get("summary"), []), show(e.get("details"), [], 500)], "ev"))
         if not events:
             parts.append('<p class="empty">No events yet.</p>')
     except Exception as exc:  # noqa: BLE001

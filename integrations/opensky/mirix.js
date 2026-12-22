@@ -65,6 +65,14 @@ function merge(groups) {
     .slice(0, 8)
     .map((entry) => entry.hit);
 }
+// MIRIX can repeat a credential in its other memories. Take the values of
+// secret vault entries out of those too.
+function blankSecrets(text, vault) {
+  for (const item of vault)
+    if (isSecret(item) && String(item.secret_value).length > 3)
+      text = text.replaceAll(String(item.secret_value), "[hidden]");
+  return text;
+}
 // At most 2,000 characters of a long text: around the words searched for, or
 // else its beginning.
 function excerpt(text, words, limit = 2000) {
@@ -267,20 +275,21 @@ function connect(config, provider, request = fetch) {
       await ensure();
       signal.throwIfAborted();
       const timeout = AbortSignal.any([signal, AbortSignal.timeout(30000)]);
+      const search = (word, memory_type, limit) =>
+        call(
+          "/memory/search?" +
+            new URLSearchParams({
+              user_id: user,
+              query: word,
+              memory_type,
+              search_method: "bm25",
+              limit,
+            }),
+          undefined,
+          timeout,
+        );
       const searches = [...new Set([query.trim(), ...terms(query)])].map(
-        (word) =>
-          call(
-            "/memory/search?" +
-              new URLSearchParams({
-                user_id: user,
-                query: word,
-                memory_type: "all",
-                search_method: "bm25",
-                limit: "8",
-              }),
-            undefined,
-            timeout,
-          ),
+        (word) => search(word, "all", 8),
       );
       const [profile, ...found] = await Promise.allSettled([
         call(
@@ -291,7 +300,11 @@ function connect(config, provider, request = fetch) {
         ...searches,
       ]);
       const hits = merge(found.map((result) => result.value?.results || []));
-      const text = render(profile.value?.memories || {}, hits, terms(query));
+      const vault = await search("", "knowledge_vault", 1000);
+      const text = blankSecrets(
+        render(profile.value?.memories || {}, hits, terms(query)),
+        vault.results || [],
+      );
       log("recall", {
         id,
         ms: Date.now() - start,
@@ -463,6 +476,7 @@ module.exports = {
   terms,
   merge,
   excerpt,
+  blankSecrets,
   render,
   spread,
 };

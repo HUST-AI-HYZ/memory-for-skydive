@@ -6,8 +6,17 @@ const os = require("node:os");
 const root = path.resolve(
   process.env.OPENSKY_SRC || path.join(__dirname, "../.local/opensky"),
 );
-const { route, terms, merge, excerpt, render, spread, connect, settings } =
-  require(
+const {
+  route,
+  terms,
+  merge,
+  excerpt,
+  blankSecrets,
+  render,
+  spread,
+  connect,
+  settings,
+} = require(
   path.join(root, "app/headless/mirix"),
 );
 const { createSession } = require(path.join(root, "app/headless/cli"));
@@ -328,6 +337,10 @@ test("credentials are left out and facts are kept", () => {
   assert.deepEqual(merge([[key, fact, card]]), [fact]);
   const text = render({ knowledge_vault: { items: [key, fact, card] } }, []);
   assert.ok(text.includes("$4.50") && !/sk-demo|4111/.test(text));
+  assert.equal(
+    blankSecrets("The key sk-demo costs $4.50 per TB.", [key, fact]),
+    "The key [hidden] costs $4.50 per TB.",
+  );
 });
 
 test("a long record is cut around the words searched for", () => {

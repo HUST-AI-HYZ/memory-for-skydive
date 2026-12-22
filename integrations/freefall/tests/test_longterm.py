@@ -1,7 +1,7 @@
 """The long-term memory router is meant to be cheap and predictable; these are its fixed points."""
 import pytest
 
-from freefall.longterm import LongTermMemory, Recalled, excerpt, merge_hits, render, route, spread
+from freefall.longterm import LongTermMemory, Recalled, blank_secrets, excerpt, merge_hits, render, route, spread
 
 
 @pytest.mark.parametrize("text", [
@@ -153,6 +153,8 @@ def test_recall_searches_each_word_and_merges(tmp_path):
         return "agent"
 
     async def get(path, params, timeout=0):
+        if params["memory_type"] == "knowledge_vault":
+            return {"results": []}
         asked.append(params["query"])
         return {"results": {"Nimbus": [rental], "server": [paper, rental], "price": [rental]}.get(params["query"], [])}
 
@@ -213,6 +215,7 @@ def test_credentials_are_left_out_and_facts_are_kept():
     assert merge_hits([[key, fact, card]]) == [fact]
     text, _ = render({"memories": {"knowledge_vault": {"items": [key, fact, card]}}})
     assert "$4.50" in text and "sk-demo" not in text and "4111" not in text
+    assert blank_secrets("The key sk-demo costs $4.50 per TB.", [key, fact]) == "The key [hidden] costs $4.50 per TB."
 
 
 def test_a_long_record_is_cut_around_the_words_searched_for():

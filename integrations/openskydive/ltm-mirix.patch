@@ -178,10 +178,10 @@ index 5906a79..5695dfe 100644
          if IS_WIN:
 diff --git a/openskydive/longterm.py b/openskydive/longterm.py
 new file mode 100644
-index 0000000..9403209
+index 0000000..9245668
 --- /dev/null
 +++ b/openskydive/longterm.py
-@@ -0,0 +1,587 @@
+@@ -0,0 +1,601 @@
 +# Modified for MIRIX long-term memory (memory-for-skydive), 2026.
 +"""Long-term memory for OpenSkydive, backed by a MIRIX server.
 +
@@ -324,6 +324,14 @@ index 0000000..9403209
 +
 +
 +# --------------------------------------------------------------------------- rendering
++def blank_secrets(text: str, vault: list[dict[str, Any]]) -> str:
++    """MIRIX can repeat a credential in its other memories. Take the values of secret vault entries out of those too."""
++    for item in vault:
++        if is_secret(item) and len(str(item["secret_value"])) > 3:
++            text = text.replace(str(item["secret_value"]), "[hidden]")
++    return text
++
++
 +def excerpt(text: str, words: list[str], limit: int = 2000) -> str:
 +    """At most limit characters of a long text: around the words searched for, or else its beginning."""
 +    low, step = text.lower(), max(1, limit // 4)
@@ -547,6 +555,10 @@ index 0000000..9403209
 +            {k: excerpt(v, words) if isinstance(v, str) else v for k, v in hit.items()} for hit in merge_hits(good)
 +        ]}
 +
++    async def _vault(self) -> list[dict[str, Any]]:
++        params = {"user_id": self.user, "query": "", "memory_type": "knowledge_vault", "search_method": "bm25", "limit": "1000"}
++        return (await self._get("/memory/search", params) or {}).get("results") or []
++
 +    async def recall(self, query: str) -> Recalled:
 +        t0 = time.time()
 +        try:
@@ -574,6 +586,8 @@ index 0000000..9403209
 +                    self._spawn(self._refresh_brief())
 +            hits = [] if isinstance(found, Exception) else (found or {}).get("results") or []
 +            text, counts = render(resp, hits)
++            if not isinstance(found, Exception):
++                text = blank_secrets(text, await self._vault())
 +            waiting = self._not_yet_saved()
 +            if waiting:
 +                counts["just_now"] = len(waiting)
