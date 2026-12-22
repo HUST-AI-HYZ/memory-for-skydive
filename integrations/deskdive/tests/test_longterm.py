@@ -1,7 +1,7 @@
 """The long-term memory router is meant to be cheap and predictable; these are its fixed points."""
 import pytest
 
-from longterm import render, route
+from longterm import merge_hits, render, route
 
 
 @pytest.mark.parametrize("text", [
@@ -106,3 +106,12 @@ def test_recall_searches_each_word_and_merges(tmp_path):
     assert asked == ["Nimbus server price", "Nimbus", "server", "price"]
     assert got.text.index("$337") < got.text.index("mentions servers")
 
+
+def test_credentials_are_left_out_and_facts_are_kept():
+    entry = {"memory_type": "knowledge_vault", "caption": "seen on screen"}
+    fact = {**entry, "id": "1", "entry_type": "pricing", "sensitivity": "low", "secret_value": "$4.50 per TB"}
+    key = {**entry, "id": "2", "entry_type": "api_key", "sensitivity": "low", "secret_value": "sk-demo"}
+    card = {**entry, "id": "3", "entry_type": "payment_detail", "sensitivity": "high", "secret_value": "4111"}
+    assert merge_hits([[key, fact, card]]) == [fact]
+    text, _ = render({"memories": {"knowledge_vault": {"items": [key, fact, card]}}})
+    assert "$4.50" in text and "sk-demo" not in text and "4111" not in text

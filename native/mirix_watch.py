@@ -23,7 +23,7 @@ PANEL_PORT (29990), WATCH_DIR (state and log, ~/.mirix-watch), TIME_SHIFT_HOURS 
 """
 from __future__ import annotations
 
-import asyncio, base64, html, io, json, os, platform, re, signal, subprocess, tempfile, time
+import asyncio, base64, hmac, html, io, json, os, platform, re, secrets, signal, subprocess, tempfile, time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -43,6 +43,7 @@ PORT, SHIFT = int(E("PANEL_PORT", "29990")), float(E("TIME_SHIFT_HOURS", "0"))
 DIR = Path(E("WATCH_DIR", str(Path.home() / ".mirix-watch"))); SPOOL = DIR / "spool"; SPOOL.mkdir(parents=True, exist_ok=True)
 BRIEF = DIR / "brief.json"
 PANEL_TITLE = "MIRIX Memory"
+TOKEN = secrets.token_urlsafe(16)             # in the page's own form, so that no other site can pause or resume
 MAC = platform.system() == "Darwin"
 state: dict[str, Any] = {"seen": 0, "kept": 0, "skipped": 0, "sent": 0, "batches": 0, "failed": 0, "last_write": "", "agent": None,
                          "paused": False, "day": "", "today": 0, "capped": False}
@@ -140,12 +141,27 @@ def search_terms(query: str, most: int = 6) -> list[str]:
     return words[:most]
 
 
+# MIRIX keeps credentials it saw on screen in its knowledge vault, next to ordinary facts such as prices.
+_SECRET = re.compile(r"credential|passw|passcode|passphrase|secret|api.?key|access.?key|private.?key|recovery|login"
+                     r"|\b(tokens?|pin|otp|cvv|ssn)\b", re.I)
+
+
+def is_secret(item: Any) -> bool:
+    """A vault entry that is a credential or marked highly sensitive. It is neither shown nor given to a planner."""
+    if not isinstance(item, dict) or "secret_value" not in item:
+        return False
+    kind = str(item.get("entry_type") or "").replace("_", " ")
+    return str(item.get("sensitivity")).lower() == "high" or bool(_SECRET.search(kind))
+
+
 def merge_hits(found: list[list[dict[str, Any]]], limit: int = 8) -> list[dict[str, Any]]:
     """One list out of several searches: records found by more of them first, otherwise in the order they came."""
     first: dict[str, dict[str, Any]] = {}
     score: dict[str, int] = {}
     for hits in found:
         for h in hits:
+            if is_secret(h):
+                continue
             key = str(h.get("id") or json.dumps(h, sort_keys=True, default=str)[:300])
             first.setdefault(key, h)
             score[key] = score.get(key, 0) + 1
@@ -272,7 +288,7 @@ PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>%s</title><sty
 body{font:17px/1.5 -apple-system,'Segoe UI',Roboto,sans-serif;margin:0;background:#f6f5f1;color:#1d1c1a}
 header{background:#1d1c1a;color:#f6f5f1;padding:14px 28px;display:flex;align-items:center;gap:18px}
 header b{font-size:20px;letter-spacing:.3px}header span{opacity:.65;font-size:14px;flex:1}
-header a{color:#f6f5f1;font-size:14px;border:1px solid #f6f5f1;border-radius:8px;padding:4px 12px;text-decoration:none}
+header form{margin:0}header button{color:#f6f5f1;background:none;font-size:14px;border:1px solid #f6f5f1;border-radius:8px;padding:4px 12px}
 main{max-width:1100px;margin:0 auto;padding:22px 28px}
 form{display:flex;gap:10px;margin-bottom:20px}
 input[type=text]{flex:1;font-size:19px;padding:12px 16px;border:2px solid #1d1c1a;border-radius:10px;background:#fff}
@@ -306,7 +322,10 @@ async def panel(request: web.Request) -> web.Response:
             if not good:
                 raise got[0]
             hits = merge_hits(good)
+            hidden = {str(h.get("id")) for found in good for h in found if is_secret(h)}
             parts.append(f"<h2>Found for “{html.escape(q)}” ({len(hits)})</h2>")
+            if hidden:
+                parts.append(f'<p class="empty">{len(hidden)} hidden: a password, key or other sensitive entry.</p>')
             for h in hits:
                 when = str(h.get("occurred_at") or h.get("timestamp") or "")[:16].replace("T", " ")
                 parts.append(card(str(h.get("memory_type", "memory")).replace("_", " "), when, [str(h[k])[:2500] for k in FIELDS if h.get(k)]))
@@ -325,19 +344,39 @@ async def panel(request: web.Request) -> web.Response:
     watching = ("PAUSED" if state["paused"] else "daily cap reached, not watching" if state["capped"] else f"watching every {EVERY:g}s")
     status = (f"user {USER} · {now():%Y-%m-%d %H:%M} UTC · {watching} · kept {state['kept']} of {state['seen']} screenshots · "
               f"writes today {state['today']}{'/' + str(DAILY_MAX) if DAILY_MAX else ''} · waiting {len(list(SPOOL.glob('*.json')))}")
-    toggle = '<a href="/pause?on=0">Resume</a>' if state["paused"] else '<a href="/pause?on=1">Pause</a>'
+    toggle = (f'<form method="post" action="/pause"><input type="hidden" name="token" value="{TOKEN}"><input type="hidden" '
+              f'name="on" value="{int(not state["paused"])}"><button>{"Resume" if state["paused"] else "Pause"}</button></form>')
     return web.Response(text=PAGE % (PANEL_TITLE, html.escape(status), toggle, html.escape(q, quote=True), "".join(parts)),
                         content_type="text/html")
 
 
 async def pause(request: web.Request) -> web.Response:
-    state["paused"] = request.query.get("on", "1") != "0"
+    form = await request.post()
+    if not hmac.compare_digest(str(form.get("token", "")).encode(), TOKEN.encode()):
+        raise web.HTTPForbidden(text="This page is out of date. Reload the panel and try again.")
+    state["paused"] = form.get("on") != "0"
     log("paused" if state["paused"] else "resumed")
-    raise web.HTTPFound("/")
+    raise web.HTTPSeeOther("/")
 
 
 async def status(_: web.Request) -> web.Response:
     return web.json_response({**{k: v for k, v in state.items() if k != "agent"}, "waiting": len(list(SPOOL.glob("*.json")))})
+
+
+@web.middleware
+async def local_only(request: web.Request, handler: Any) -> web.StreamResponse:
+    """Another site can point its own domain at 127.0.0.1 or put the panel in a frame. Refuse both."""
+    if re.sub(r":\d+$", "", request.host).lower() not in ("127.0.0.1", "localhost", "[::1]"):
+        raise web.HTTPForbidden(text="The panel answers only on this computer.")
+    response = await handler(request)
+    response.headers["X-Frame-Options"] = "DENY"
+    return response
+
+
+def panel_app(http: aiohttp.ClientSession) -> web.Application:
+    app = web.Application(middlewares=[local_only]); app["http"] = http
+    app.add_routes([web.get("/", panel), web.get("/status", status), web.post("/pause", pause)])
+    return app
 
 
 async def main() -> None:
@@ -347,9 +386,7 @@ async def main() -> None:
     for s in (signal.SIGINT, signal.SIGTERM):
         asyncio.get_running_loop().add_signal_handler(s, stop.set)
     async with aiohttp.ClientSession() as http:
-        app = web.Application(); app["http"] = http
-        app.add_routes([web.get("/", panel), web.get("/status", status), web.get("/pause", pause)])
-        runner = web.AppRunner(app); await runner.setup(); await web.TCPSite(runner, "127.0.0.1", PORT).start()
+        runner = web.AppRunner(panel_app(http)); await runner.setup(); await web.TCPSite(runner, "127.0.0.1", PORT).start()
         send = asyncio.create_task(sender(http))
         log("start", user=USER, every=EVERY, gap=GAP, batch=BATCH, daily_max=DAILY_MAX, panel=f"http://127.0.0.1:{PORT}")
         await watcher(stop)

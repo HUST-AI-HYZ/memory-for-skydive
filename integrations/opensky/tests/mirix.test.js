@@ -318,3 +318,13 @@ test("CLI uses hint without changing raw history, ignores reserved and local com
     2,
   );
 });
+
+test("credentials are left out and facts are kept", () => {
+  const entry = { memory_type: "knowledge_vault", caption: "seen on screen" };
+  const fact = { ...entry, id: "1", entry_type: "pricing", sensitivity: "low", secret_value: "$4.50 per TB" };
+  const key = { ...entry, id: "2", entry_type: "api_key", sensitivity: "low", secret_value: "sk-demo" };
+  const card = { ...entry, id: "3", entry_type: "payment_detail", sensitivity: "high", secret_value: "4111" };
+  assert.deepEqual(merge([[key, fact, card]]), [fact]);
+  const text = render({ knowledge_vault: { items: [key, fact, card] } }, []);
+  assert.ok(text.includes("$4.50") && !/sk-demo|4111/.test(text));
+});

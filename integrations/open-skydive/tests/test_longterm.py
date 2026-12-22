@@ -2,7 +2,7 @@
 
 import pytest
 
-from openskydive.longterm import render, route
+from openskydive.longterm import merge_hits, render, route
 
 
 @pytest.mark.parametrize(
@@ -306,3 +306,13 @@ def test_a_note_goes_to_long_term_memory_at_once_even_when_sessions_are_held(tmp
     assert len(sent) == 1 and "aisle seats" in sent[0]["messages"][0]["content"][0]["text"]
     assert sent[0]["session_id"].startswith("skydive-note-")
     assert [p.name for p in m._items()] == ["1_s1.json"]  # the session is still held for its batch
+
+
+def test_credentials_are_left_out_and_facts_are_kept():
+    entry = {"memory_type": "knowledge_vault", "caption": "seen on screen"}
+    fact = {**entry, "id": "1", "entry_type": "pricing", "sensitivity": "low", "secret_value": "$4.50 per TB"}
+    key = {**entry, "id": "2", "entry_type": "api_key", "sensitivity": "low", "secret_value": "sk-demo"}
+    card = {**entry, "id": "3", "entry_type": "payment_detail", "sensitivity": "high", "secret_value": "4111"}
+    assert merge_hits([[key, fact, card]]) == [fact]
+    text, _ = render({"memories": {"knowledge_vault": {"items": [key, fact, card]}}})
+    assert "$4.50" in text and "sk-demo" not in text and "4111" not in text

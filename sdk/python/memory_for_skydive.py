@@ -47,11 +47,26 @@ def search_terms(task: str) -> list[str]:
     return sorted(words.values(), key=priority)[:6]
 
 
+# MIRIX keeps credentials it saw on screen in its knowledge vault, next to ordinary facts such as prices.
+_SECRET = re.compile(r"credential|passw|passcode|passphrase|secret|api.?key|access.?key|private.?key|recovery|login"
+                     r"|\b(tokens?|pin|otp|cvv|ssn)\b", re.I)
+
+
+def is_secret(item) -> bool:
+    """A vault entry that is a credential or marked highly sensitive. It is neither shown nor given to a planner."""
+    if not isinstance(item, dict) or "secret_value" not in item:
+        return False
+    kind = str(item.get("entry_type") or "").replace("_", " ")
+    return str(item.get("sensitivity")).lower() == "high" or bool(_SECRET.search(kind))
+
+
 def format_recall(groups) -> str:
     hits = {}
     scores = Counter()
     for group in groups:
         for hit in group:
+            if is_secret(hit):
+                continue
             key = hit.get("id") or json.dumps(hit, sort_keys=True)
             hits.setdefault(key, hit)
             scores[key] += 1

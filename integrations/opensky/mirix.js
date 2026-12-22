@@ -38,10 +38,23 @@ function terms(text) {
     )
     .slice(0, 6);
 }
+// MIRIX keeps credentials it saw on screen in its knowledge vault, next to
+// ordinary facts such as prices. The former never reach the planner.
+const secretKind =
+  /credential|passw|passcode|passphrase|secret|api.?key|access.?key|private.?key|recovery|login|\b(tokens?|pin|otp|cvv|ssn)\b/i;
+function isSecret(item) {
+  if (!item || typeof item !== "object" || !("secret_value" in item))
+    return false;
+  const kind = String(item.entry_type || "").replaceAll("_", " ");
+  return (
+    String(item.sensitivity).toLowerCase() === "high" || secretKind.test(kind)
+  );
+}
 function merge(groups) {
   const scores = new Map();
   for (const group of groups) {
     for (const hit of group) {
+      if (isSecret(hit)) continue;
       const key = hit.id || JSON.stringify(hit);
       if (!scores.has(key)) scores.set(key, { hit, count: 0 });
       scores.get(key).count++;
@@ -56,6 +69,7 @@ function render(memories, hits) {
   const lines = [];
   function section(title, records) {
     const rows = records
+      .filter((item) => !isSecret(item))
       .map((item) =>
         typeof item === "string"
           ? item

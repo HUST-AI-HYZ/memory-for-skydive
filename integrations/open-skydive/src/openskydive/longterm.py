@@ -93,12 +93,27 @@ def search_terms(query: str, most: int = 6) -> list[str]:
     return words[:most]
 
 
+# MIRIX keeps credentials it saw on screen in its knowledge vault, next to ordinary facts such as prices.
+_SECRET = re.compile(r"credential|passw|passcode|passphrase|secret|api.?key|access.?key|private.?key|recovery|login"
+                     r"|\b(tokens?|pin|otp|cvv|ssn)\b", re.I)
+
+
+def is_secret(item: Any) -> bool:
+    """A vault entry that is a credential or marked highly sensitive. It is neither shown nor given to a planner."""
+    if not isinstance(item, dict) or "secret_value" not in item:
+        return False
+    kind = str(item.get("entry_type") or "").replace("_", " ")
+    return str(item.get("sensitivity")).lower() == "high" or bool(_SECRET.search(kind))
+
+
 def merge_hits(found: list[list[dict[str, Any]]], limit: int = 8) -> list[dict[str, Any]]:
     """One list out of several searches: records found by more of them first, otherwise in the order they came."""
     first: dict[str, dict[str, Any]] = {}
     score: dict[str, int] = {}
     for hits in found:
         for h in hits:
+            if is_secret(h):
+                continue
             key = str(h.get("id") or json.dumps(h, sort_keys=True, default=str)[:300])
             first.setdefault(key, h)
             score[key] = score.get(key, 0) + 1
@@ -184,7 +199,7 @@ def render(
         ("resource", "Documents and pages seen:", ("title", "summary")),
         ("procedural", "How things were done before:", ("name", "summary", "description", "instructions", "steps")),
     ):
-        items = (mem.get(key) or {}).get("items") or []
+        items = [i for i in (mem.get(key) or {}).get("items") or [] if not is_secret(i)]
         lines = [s for s in (_line(i, *fields) or (i if isinstance(i, str) else "") for i in items) if s]
         if lines:
             counts[key] = len(lines)
@@ -517,9 +532,11 @@ class LongTermMemory:
                 },
                 timeout=120,
             )
+            found = (resp or {}).get("memories") or {}
+            memories = {k: found[k] for k in ("core", "episodic") if k in found}  # all that _load_brief reads
             tmp = self.brief_path.with_suffix(".tmp")
             tmp.write_text(
-                json.dumps({"at": self.now().isoformat(), "memories": (resp or {}).get("memories") or {}}),
+                json.dumps({"at": self.now().isoformat(), "memories": memories}),
                 encoding="utf-8",
             )
             tmp.replace(self.brief_path)

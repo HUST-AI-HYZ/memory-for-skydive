@@ -117,6 +117,19 @@ class MemoryTests(unittest.IsolatedAsyncioTestCase):
             self.server.hits["Notes"] = [{"content": "z" * 20000}]
             self.assertEqual((await memory.recall("Notes")).count("z"), 2500)
 
+    async def test_credentials_are_left_out_and_facts_are_kept(self):
+        entry = {"memory_type": "knowledge_vault", "caption": "seen on screen"}
+        self.server.hits["Storage"] = [
+            {**entry, "id": "1", "entry_type": "api_key", "sensitivity": "low", "secret_value": "sk-demo"},
+            {**entry, "id": "2", "entry_type": "payment_detail", "sensitivity": "high", "secret_value": "4111"},
+            {**entry, "id": "3", "entry_type": "pricing", "sensitivity": "low", "secret_value": "$4.50 per TB"},
+        ]
+        async with Memory("toy-alex", self.directory) as memory:
+            hint = await memory.recall("Storage")
+        self.assertIn("$4.50 per TB", hint)
+        self.assertNotIn("sk-demo", hint)
+        self.assertNotIn("4111", hint)
+
     async def test_durable_before_network_and_multimodal_write(self):
         async with Memory("toy-alex", self.directory) as memory:
             memory.enqueue("Read", "Done", [b"one", b"two", b"one"], b"one")
