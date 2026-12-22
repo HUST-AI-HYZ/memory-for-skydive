@@ -45,6 +45,30 @@ elif [[ ${SEARCH_PATCH:-1} != 0 ]]; then
   git -C "$repo" apply --check "$patch"
   git -C "$repo" apply "$patch"
 fi
+# umask 077 keeps the secrets private, but containers with other user IDs read MIRIX's public source.
+chmod -R go+rX "$repo"
+
+db() { "${compose[@]}" exec -T mirix_db "$@"; }
+"${compose[@]}" up -d --wait mirix_db
+# Until Postgres has finished its first start it answers on its socket only, not over TCP.
+db sh -c 'until pg_isready -q -h 127.0.0.1; do sleep 1; done'
+if ! db sh -c 'PGPASSWORD=$POSTGRES_PASSWORD psql -h "$(hostname -i)" -U mirix -d mirix -c "select 1"' >/dev/null 2>&1; then
+  cat >&2 <<'MSG'
+The database volume belongs to an earlier install with a different password. To keep its memories, copy
+.local/server.env and .local/credentials from that install into this checkout and run this script again.
+To start over instead, run the following. It deletes every stored memory and screenshot:
+  ./mirix-server/setup.sh down
+  docker volume rm mirix-for-skydive_database mirix-for-skydive_cache mirix-for-skydive_memory
+  rm -f .local/credentials/api-key
+  ./mirix-server/setup.sh
+MSG
+  exit 1
+fi
+# Postgres runs init.sql only on an empty volume, so an attempt that failed there is never repeated by itself.
+if [[ -z $(db psql -U mirix -d mirix -Atc "select 1 from pg_extension where extname = 'vector'") ]]; then
+  echo 'Finishing a database setup that stopped halfway. Nothing is deleted.'
+  db psql -q -v ON_ERROR_STOP=1 -U mirix -d mirix <"$repo/init.sql" >/dev/null
+fi
 "${compose[@]}" up -d --build --wait mirix_api
 if [[ ! -s .local/credentials/api-key ]]; then
   "${compose[@]}" run --rm --no-deps -T --user "$(id -u):$(id -g)" \
