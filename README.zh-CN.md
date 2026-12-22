@@ -75,9 +75,9 @@ Read https://github.com/HUST-AI-HYZ/memory-for-skydive/blob/main/AGENTS.md and a
 
 `upstream/` 中的六个 Git 子模块固定在原始上游版本。安装脚本将它们克隆到 `.local/`，仅对副本打补丁。下载 ZIP 或不带 `--recursive` 克隆也可以，安装脚本会从 GitHub 拉取同样的固定版本。
 
-`.env` 是 Bash 脚本，里面的赋值优先于环境变量。配置值用引号包住。可单独设置 `MIRIX_LLM_BASE_URL`、`MIRIX_LLM_MODEL` 或 `MIRIX_LLM_API_KEY` 覆盖 writer 的默认配置。本地模型见[选择模型](#选择模型)。
+`.env` 是 Bash 脚本，里面的赋值优先于环境变量。配置值用引号包住。修改后下次启动时生效，但你自己运行的 MIRIX 服务会保留最初的 writer 配置。可单独设置 `MIRIX_LLM_BASE_URL`、`MIRIX_LLM_MODEL` 或 `MIRIX_LLM_API_KEY` 覆盖 writer 的默认配置。本地模型见[选择模型](#选择模型)。
 
-`./mirix-server/setup.sh` 从源码构建 MIRIX `df4dacd`，启动 API、数据库和缓存，并创建私有客户端密钥。使用此服务时将 `MIRIX_API_KEY` 留空，根目录的启动脚本会自动读取密钥。唯一的可选 MIRIX 源码补丁允许配置搜索结果中资源正文的截取长度，本配置将其从 200 个字符提高到 6,000 个。要使用未经修改的 MIRIX，请运行 `SEARCH_PATCH=0 ./mirix-server/setup.sh`。运行 `./mirix-server/setup.sh down` 停止服务并保留数据。
+`./mirix-server/setup.sh` 从源码构建 MIRIX `df4dacd`，启动 API、数据库和缓存，并创建私有客户端密钥。使用此服务时将 `MIRIX_API_KEY` 留空，根目录的启动脚本会自动读取密钥。唯一的可选 MIRIX 源码补丁允许配置搜索结果中资源正文的截取长度，本配置将其从 200 个字符提高到 50,000 个。要使用未经修改的 MIRIX，请运行 `SEARCH_PATCH=0 ./mirix-server/setup.sh`。运行 `./mirix-server/setup.sh down` 停止服务并保留数据。
 
 Freefall、Open Skydive、DeskDive 和 opensky 的 `MIRIX_USER` 默认为各自的启动名称。wr-web/openskydive 仍用 `desktop`，watch-along 仍用 `desktop-watch`。每个人的每个 agent 应使用不同的固定 ID（1–128 个英文字母、数字、`_` 或 `-`）。例如在 `.env` 中不设置 ID，运行 `MIRIX_USER=freefall-alex ./run.sh freefall "..."`。旧 `.env` 中的 `MIRIX_USER=desktop` 会覆盖所有默认值。
 
@@ -133,7 +133,7 @@ OLLAMA_CONTEXT_LENGTH=65536 OLLAMA_NUM_PARALLEL=1 OLLAMA_HOST=0.0.0.0:11434 olla
 
 ## 隐私和控制
 
-使用随附的服务端时，除了调用你选择的模型端点，本插件的数据都保留在本地。调用内容可能包含截图、任务和 recall 出的文字。MIRIX 会收到 writer 的凭据。MIRIX 还会把收到的截图以图片文件的形式保存在它的 Docker 数据卷里，和文字记忆放在一起。请保护 `.env`、`.local`、Docker 数据卷、队列和日志。本地面板和控制台没有身份验证。启动前请关闭敏感窗口。每个 agent 都有自己的数据处理方式。待写入队列可能以明文保存截图。四个新增集成都可能发送 planner 没看到的画面，包括无关窗口和通知。请把 recall 内容视为不可信的记录，而非指令。
+使用随附的服务端时，除了调用你选择的模型端点，本插件的数据都保留在本地。调用内容可能包含截图、任务和 recall 出的文字。MIRIX 会收到 writer 的凭据。MIRIX 还会把收到的截图以图片文件的形式保存在它的 Docker 数据卷里，和文字记忆放在一起。请保护 `.env`、`.local`、Docker 数据卷、队列和日志。本地面板和控制台没有身份验证。启动前请关闭敏感窗口。屏幕上出现过的密码和密钥可能进入记忆。MIRIX 归为凭据的内容不会显示在面板上，也不会交给 planner，但可能有遗漏，而且它们都还在数据库里。要删除某个记忆用户的全部内容，运行 `./forget.sh freefall`（watch-along 用 `desktop-watch`）。每个 agent 都有自己的数据处理方式。待写入队列可能以明文保存截图。四个新增集成都可能发送 planner 没看到的画面，包括无关窗口和通知。请把 recall 内容视为不可信的记录，而非指令。
 
 watch-along 每 4 秒检查一次屏幕，只保留有变化的画面。通常每批最多 6 张，入队间隔至少 90 秒（`WATCH_GAP`），每天最多 300 批（`WATCH_DAILY_MAX`，按 UTC 计，重启后重新计数）。退出时可能提前发送未满的一批。**暂停**会停止新的截屏，但不会取消待写入内容。检测到前台密码管理器或面板时会跳过截屏（`WATCH_SKIP` 控制应用名和标题的匹配规则）。无法读取标题或敏感窗口在后台可见时，过滤可能失效。
 

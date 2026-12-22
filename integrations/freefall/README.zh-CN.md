@@ -28,7 +28,7 @@
 .local/venv/bin/freefall run --help
 ```
 
-脚本将 [Freefall 固定版本 `67d3757`](https://github.com/walidboulanouar/freefall/tree/67d375713405aab12cea4bc5eadab121d822af71)（2026 年 12 月 18 日）检出到 `.local/freefall`，检查并应用含两个新模块的 `freefall-mirix.patch`，再将可编辑源码、开发依赖和 `aiohttp` 安装到 `.local/venv`。不会覆盖已有目录。用 `PYTHON` 选择解释器，或把**尚不存在**的安装目录作为第一个参数。Windows 请用 Bash，并将虚拟环境的 `bin` 换为 `Scripts`。
+脚本将 [Freefall 固定版本 `67d3757`](https://github.com/walidboulanouar/freefall/tree/67d375713405aab12cea4bc5eadab121d822af71)（2026 年 12 月 18 日）检出到 `.local/freefall`，检查并应用含两个新模块的 `freefall-mirix.patch`，再将可编辑源码、开发依赖和 `aiohttp` 安装到 `.local/venv`。安装中断后再运行一次即可。用 `PYTHON` 选择解释器，或把其他目录作为第一个参数。Windows 请用 Bash，并将虚拟环境的 `bin` 换为 `Scripts`。
 
 ### 配置与使用
 
@@ -54,12 +54,12 @@ agent=.local/venv/bin/freefall
 
 - 中英文线索路由器识别过去的工作、习惯和个人清单。触发后，用 BM25 搜索完整请求和最多六个关键词，合并结果并优先展示多次命中的记录，再加入缓存的用户资料、近期事件和待写入的结果。限长的记忆以不可信数据的形式进入当前任务的私有提示，不写入规划上下文日志。没有新增命令。读取失败时继续执行，recall 超时时间为 20 秒。
 - **记忆服务器会收到更多屏幕内容，包括 planner 没看到的窗口。** 仅在启用记忆的任务期间，集成会约每两秒采集一次 Freefall 配置的显示器画面，同时保留 planner 截图，并在 planner 返回时立即重新截屏。按 JPEG 内容去重后，从不同画面中均匀选取最多六张，按顺序发送；若成功获取结束画面，则将它放在最后。请事先关闭敏感窗口与通知。等待写入队列清空时不再采集。两次采样之间短暂出现或筛选时被舍弃的内容仍可能遗漏。
-- 每个返回结果的启用任务会将请求、命令回执、结果和选中的截图写入磁盘队列。后台通过 `/memory/add_sync` 写入，失败后退避重试，并刷新本地资料。初始化设置 `update_agents=false`，更换环境变量不会替换已有 agent。退出时最多等待十分钟，未完成的写入在下次启用时继续。依赖旧记忆前，请确认有 `write` 记录且队列已空。
+- 每个返回结果的启用任务会将请求、命令回执、结果和选中的截图写入磁盘队列。后台通过 `/memory/add_sync` 写入，失败后退避重试，并刷新本地资料。初始化设置 `update_agents=false`。使用随附的服务端时，根目录的启动脚本会按 `.env` 更新 writer；其他已有 agent 保持不变。退出时最多等待十分钟，未完成的写入在下次启用时继续。依赖旧记忆前，请确认有 `write` 记录且队列已空。
 - 嵌入使用：调用 `memory = freefall.mirix.configured_memory(Path(data_dir))`，用 `await memory.run(brain, text, capturer)` 替代 `brain.run`，传入该任务正在运行的 Freefall `Capturer`，并在 `finally` 中执行 `await memory.finish()`。每个任务使用新的 Brain，同一命名空间只使用一个 writer，始终使用同一事件循环。Freefall 的任务数据库独立保留。
 
 ## 局限与数据
 
-在 `FREEFALL_DATA_DIR`（默认 `~/.freefall`）下，`mirix/<服务与用户的哈希值>/` 包含 `longterm_spool/`、`longterm_brief.json` 和 `longterm_log.jsonl`。队列和缓存**未加密**。保护好这些文件、Freefall 日志及服务端存储。不同账号或客户端密钥应使用不同的数据目录。请勿并发写同一队列。删除本地数据不会删除服务端记忆；删除未发送的队列会丢失记录。
+在 `FREEFALL_DATA_DIR`（默认 `~/.freefall`）下，`mirix/<服务与用户的哈希值>/` 包含 `longterm_spool/`、`longterm_brief.json` 和 `longterm_log.jsonl`。队列和缓存**未加密**。保护好这些文件、Freefall 日志及服务端存储。不同账号或客户端密钥应使用不同的数据目录。请勿并发写同一队列。删除本地数据不会删除服务端记忆；删除未发送的队列会丢失记录。在仓库根目录运行 `./forget.sh freefall` 会同时删除两者。
 
 没有敏感窗口自动过滤。回答和操作日志可能复述记忆。记录可能过时、不完整，甚至包含恶意文字。线索路由可能漏查或误查，模型不能另行主动搜索。截图数量、服务端提取和搜索摘要长度都可能影响结果。重试可能重复写入，入队前中断可能丢失当前任务。重要信息应以当前屏幕为准并再次核实。
 

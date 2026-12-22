@@ -12,9 +12,13 @@ Run the scripts from the repository root. Both launchers source `.env` if presen
 | `~/.openskydive` | Agent history, `longterm_spool`, `longterm_brief.json` and `longterm_log.jsonl`, including recalled text |
 | `~/.mirix-watch` | Pending screenshots in `spool`, `brief.json` and `watch_log.jsonl` |
 
-Protect and back up credentials together with the data they unlock. The bundled server uses upstream container names and loopback ports 8531, 5432 and 6379. Don't run a second copy alongside it. The Compose override disables embedding builds. With the optional patch, `MIRIX_SEARCH_CONTENT_CHARS` in `mirix-server/override.yml` controls resource text in `/memory/search` responses, not stored data. The panel may further clip individual fields. No other MIRIX source changes are made.
+Protect and back up credentials together with the data they unlock. The bundled server uses upstream container names and loopback ports 8531, 5432 and 6379. Don't run a second copy alongside it. The Compose override disables embedding builds. With the optional patch, `MIRIX_SEARCH_CONTENT_CHARS` in `mirix-server/override.yml` controls resource text in `/memory/search` responses, not stored data. The panel shows the matching part of a long field and opens to all of it. Planners get at most 2,000 characters of a field, around the words searched for. No other MIRIX source changes are made.
 
-The launchers use `MIRIX_USER` and, for watch-along, `WATCH_USER` (defaults to `MIRIX_USER` with `-watch` appended). These are memory namespaces, not access controls. **Use a different local state directory for each identity or server** (`OPENSKYDIVE_HOME` or `WATCH_DIR`): old queues and cached results aren't partitioned by user. Let queues drain before changing settings. Both clients initialize with `update_agents=false`; changing model fields does not reconfigure existing MIRIX agents. Use a fresh MIRIX client when switching writers.
+The launchers use `MIRIX_USER` and, for watch-along, `WATCH_USER` (defaults to `MIRIX_USER` with `-watch` appended). These are memory namespaces, not access controls. **Use a different local state directory for each identity or server** (`OPENSKYDIVE_HOME` or `WATCH_DIR`): old queues and cached results aren't partitioned by user. Let queues drain before changing settings. MIRIX keeps the writer model, endpoint and key of the first launch. For the bundled server, the launchers update them when `.env` changes. On a server you run yourself, use a fresh MIRIX client when switching writers.
+
+## Deleting memories
+
+`./forget.sh <memory user>` deletes what is stored for one user: memories, messages and screenshots in MIRIX, and the local queues, cached profiles and logs. It asks first; `--yes` skips the question. Stop the agent or watch-along before you run it. MIRIX can delete only everything a user has, not a single day. An agent's own history, such as `~/.openskydive/openskydive.db`, is not touched. The server's container log keeps past search queries until `./mirix-server/setup.sh down` and a new start.
 
 ## wr-web/openskydive
 
@@ -34,7 +38,7 @@ The patch adds confirmation checks for destructive commands, file deletion short
 
 ## Watch-along
 
-`watch.sh` starts `native/mirix_watch.py`. `WATCH_EVERY=4`, `WATCH_BATCH=6`, `WATCH_FLUSH=45` and `WATCH_DIFF=4.0` set the sampling interval in seconds, frame limit, partial-batch age in seconds and image-change threshold. `WATCH_GAP` throttles new batches, not retries. `WATCH_DAILY_MAX=0` removes the cap. `WATCH_SKIP` replaces the case-insensitive foreground regex; Linux checks the window title, macOS also checks the app. `PANEL_PORT` changes the port; update the custom instructions too. Visit `http://127.0.0.1:29990/status` for capture and queue counters. Do not expose the panel to the network.
+`watch.sh` starts `native/mirix_watch.py`. `WATCH_EVERY=4`, `WATCH_BATCH=6`, `WATCH_FLUSH=45` and `WATCH_DIFF=3` set the sampling interval in seconds, frame limit, partial-batch age in seconds and image-change threshold. A frame is kept when one of 16 x 9 screen tiles changes by more than `WATCH_DIFF` on average (0–255). The top 4% and bottom 5%, where clocks tick, don't count. A single changed number can stay below the default. `WATCH_GAP` throttles new batches, not retries. `WATCH_DAILY_MAX=0` removes the cap. `WATCH_SKIP` replaces the case-insensitive foreground regex; Linux checks the window title, macOS also checks the app. `PANEL_PORT` changes the port; update the custom instructions too. Visit `http://127.0.0.1:29990/status` for capture and queue counters. Do not expose the panel to the network.
 
 ## Tests
 
@@ -42,7 +46,7 @@ Use a clean shell without provider credentials or overrides (they can affect gat
 
 ```bash
 (cd .local/openskydive && ../../.venv/bin/python -m pytest)
-.venv/bin/python -m pytest -q integrations/openskydive/tests
+.venv/bin/python -m pytest -q integrations/openskydive/tests native/tests mirix-server/tests
 ```
 
 For a fresh offline install, set `OPENSKYDIVE_SRC` to a trusted local Git checkout containing `8d673ee` and run `OFFLINE=1 ./setup.sh`. This uses system site packages and disables downloads; preinstall setuptools (68+), wheel, aiohttp, Pillow, mss, NumPy and pytest for Python 3.11. `OPENSKYDIVE_SRC` also works without `OFFLINE` when only the Git checkout is local.
