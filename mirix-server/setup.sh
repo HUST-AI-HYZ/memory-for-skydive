@@ -2,6 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 077
+source ./python.sh
+python=$(find_python)
 case ${1:-up} in
   up|down) ;;
   *) echo 'Usage: mirix-server/setup.sh [up|down]' >&2; exit 2 ;;
@@ -22,7 +24,7 @@ if [[ ! -d $repo/.git ]]; then
 fi
 [[ $(git -C "$repo" rev-parse HEAD) == "$pin" ]] || { echo 'Unexpected MIRIX revision' >&2; exit 1; }
 if [[ ! -f .local/server.env ]]; then
-  "${PYTHON:-python3.11}" - <<'PY'
+  "$python" - <<'PY'
 import secrets
 with open('.local/server.env', 'x', encoding='ascii') as output:
     for name in ('MIRIX_PG_PASSWORD', 'MIRIX_REDIS_PASSWORD', 'MIRIX_JWT_SECRET_KEY'):

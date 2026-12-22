@@ -18,6 +18,11 @@ export MIRIX_LLM_API_KEY=${MIRIX_LLM_API_KEY:-${MODEL_API_KEY:-}}
 export MIRIX_LLM_MODEL=${MIRIX_LLM_MODEL:-${MODEL:-}}
 : "${MIRIX_API_KEY:?Start MIRIX or set MIRIX_API_KEY}"
 : "${MIRIX_LLM_API_KEY:?Set MODEL_API_KEY or MIRIX_LLM_API_KEY}" "${MIRIX_LLM_MODEL:?Set MODEL or MIRIX_LLM_MODEL}"
+# Only the bundled server follows .env. The agents of a server you run yourself are never changed.
+if [[ -f $ROOT/.local/credentials/api-key && $MIRIX_API_KEY == "$(<"$ROOT/.local/credentials/api-key")" ]]; then
+  source "$ROOT/python.sh"
+  "$(find_python)" "$ROOT/mirix-server/sync_writer.py" || true
+fi
 
 openskydive_config() {
   export OPENSKYDIVE_MIRIX_URL="$MIRIX_URL" OPENSKYDIVE_MIRIX_API_KEY="$MIRIX_API_KEY" OPENSKYDIVE_MIRIX_USER="$MIRIX_USER"

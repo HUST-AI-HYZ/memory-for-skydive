@@ -3,6 +3,8 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
 root=$PWD
+source ../../python.sh
+python=$(find_python)
 pin=ccca46659947037fbd21566807e83c683329b83c
 source_repo=${OPEN_SKYDIVE_SRC:-../../upstream/open-skydive}
 if [[ -z ${OPEN_SKYDIVE_SRC:-} ]] && ! git -C "$source_repo" rev-parse -q --verify "$pin^{commit}" >/dev/null 2>&1; then
@@ -29,6 +31,6 @@ if [[ $(git -C "$checkout" rev-parse HEAD) != "$pin" ]] ||
     echo 'Unexpected local checkout. Move .local/open-skydive aside and retry.' >&2
     exit 1
 fi
-"${PYTHON:-python3}" -m venv .venv
+"$python" -m venv .venv
 .venv/bin/python -m pip install -e "$checkout[dev]"
 echo "Patched open-skydive $pin. Run .venv/bin/python -m pytest -q tests"
