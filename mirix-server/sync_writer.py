@@ -9,14 +9,14 @@ import sys
 import urllib.request
 
 
-def call(method, path, body=None):
+def call(method, path, body=None, timeout=20):
     request = urllib.request.Request(
         os.environ["MIRIX_URL"].rstrip("/") + path, method=method,
         data=None if body is None else json.dumps(body).encode(),
         headers={"X-API-Key": os.environ["MIRIX_API_KEY"], "Content-Type": "application/json"},
     )
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    with opener.open(request, timeout=20) as response:
+    with opener.open(request, timeout=timeout) as response:
         return json.load(response)
 
 
