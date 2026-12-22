@@ -65,7 +65,25 @@ function merge(groups) {
     .slice(0, 8)
     .map((entry) => entry.hit);
 }
-function render(memories, hits) {
+// At most 2,000 characters of a long text: around the words searched for, or
+// else its beginning.
+function excerpt(text, words, limit = 2000) {
+  const low = text.toLowerCase(),
+    step = limit / 4,
+    starts = [];
+  for (let at = 0; !at || at < text.length - limit + step; at += step)
+    starts.push(at);
+  const found = starts.map(
+    (at) =>
+      words.filter((word) =>
+        low.slice(at, at + limit).includes(word.toLowerCase()),
+      ).length,
+  );
+  const best = starts.filter((_, index) => found[index] === Math.max(...found));
+  const start = best[0] && best[best.length >> 1];
+  return text.slice(start, start + limit);
+}
+function render(memories, hits, words = []) {
   const lines = [];
   function section(title, records) {
     const rows = records
@@ -90,6 +108,9 @@ function render(memories, hits) {
             ]
               .map((field) => item[field])
               .filter(Boolean)
+              .map((value) =>
+                typeof value === "string" ? excerpt(value, words) : value,
+              )
               .join(" | "),
       )
       .filter(Boolean);
@@ -270,7 +291,7 @@ function connect(config, provider, request = fetch) {
         ...searches,
       ]);
       const hits = merge(found.map((result) => result.value?.results || []));
-      const text = render(profile.value?.memories || {}, hits);
+      const text = render(profile.value?.memories || {}, hits, terms(query));
       log("recall", {
         id,
         ms: Date.now() - start,
@@ -435,4 +456,13 @@ function connect(config, provider, request = fetch) {
   flush();
   return { begin, flush };
 }
-module.exports = { settings, connect, route, terms, merge, render, spread };
+module.exports = {
+  settings,
+  connect,
+  route,
+  terms,
+  merge,
+  excerpt,
+  render,
+  spread,
+};

@@ -6,7 +6,8 @@ const os = require("node:os");
 const root = path.resolve(
   process.env.OPENSKY_SRC || path.join(__dirname, "../.local/opensky"),
 );
-const { route, terms, merge, render, spread, connect, settings } = require(
+const { route, terms, merge, excerpt, render, spread, connect, settings } =
+  require(
   path.join(root, "app/headless/mirix"),
 );
 const { createSession } = require(path.join(root, "app/headless/cli"));
@@ -327,4 +328,13 @@ test("credentials are left out and facts are kept", () => {
   assert.deepEqual(merge([[key, fact, card]]), [fact]);
   const text = render({ knowledge_vault: { items: [key, fact, card] } }, []);
   assert.ok(text.includes("$4.50") && !/sk-demo|4111/.test(text));
+});
+
+test("a long record is cut around the words searched for", () => {
+  const page =
+    "Introduction. ".repeat(400) + "Table 3, Cedar: 57.78" + " More text.".repeat(400);
+  assert.ok(excerpt(page, ["Cedar", "score"]).includes("57.78"));
+  assert.equal(excerpt(page, ["Cedar"]).length, 2000);
+  assert.equal(excerpt(page, ["absent"]), page.slice(0, 2000));
+  assert.equal(excerpt("short", ["Cedar"]), "short");
 });

@@ -96,6 +96,16 @@ def merge_hits(found: list[list[dict[str, Any]]], limit: int = 8) -> list[dict[s
 
 
 
+def excerpt(text: str, words: list[str], limit: int = 2000) -> str:
+    """At most limit characters of a long text: around the words searched for, or else its beginning."""
+    low, step = text.lower(), max(1, limit // 4)
+    starts = range(0, max(1, len(text) - limit + step), step)
+    found = [sum(word.lower() in low[s : s + limit] for word in words) for s in starts]
+    best = [s for s, n in zip(starts, found) if n == max(found)]
+    start = 0 if best[0] == 0 else best[len(best) // 2]
+    return text[start : start + limit]
+
+
 def _line(item: dict[str, Any], *keys: str) -> str:
     return " - ".join(str(item[k]).strip() for k in keys if item.get(k))
 
@@ -246,14 +256,17 @@ class LongTermMemory:
 
     async def _search(self, query: str) -> dict[str, Any]:
         """Keyword search for the whole query and for each of its words, put together (see search_terms)."""
-        asks = list(dict.fromkeys([query.strip(), *search_terms(query)]))
+        words = search_terms(query)
+        asks = list(dict.fromkeys([query.strip(), *words]))
         got = await asyncio.gather(*(self._get("/memory/search", {
             "user_id": self.user, "query": a, "memory_type": "all", "search_method": "bm25", "limit": "8"}) for a in asks if a),
             return_exceptions=True)
         good = [(g or {}).get("results") or [] for g in got if not isinstance(g, Exception)]
         if got and not good:
             raise got[0]
-        return {"results": merge_hits(good)}
+        return {"results": [
+            {k: excerpt(v, words) if isinstance(v, str) else v for k, v in hit.items()} for hit in merge_hits(good)
+        ]}
 
     async def recall(self, query: str) -> Recalled:
         t0 = time.time()

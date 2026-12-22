@@ -115,7 +115,16 @@ class MemoryTests(unittest.IsolatedAsyncioTestCase):
         async with Memory("toy-alex", self.directory) as memory:
             self.assertEqual(await memory.recall("Unknown"), "")
             self.server.hits["Notes"] = [{"content": "z" * 20000}]
-            self.assertEqual((await memory.recall("Notes")).count("z"), 2500)
+            self.assertEqual((await memory.recall("Notes")).count("z"), 2000)
+
+    async def test_long_record_is_cut_around_the_words_searched_for(self):
+        page = "Introduction. " * 400 + "Table 3, Cedar ablation: EM 57.78" + " More text." * 400
+        self.server.hits["Cedar"] = [{"memory_type": "resource", "title": "A paper", "content": page}]
+        async with Memory("toy-alex", self.directory) as memory:
+            hint = await memory.recall("What was the Cedar score?")
+        self.assertIn("A paper", hint)
+        self.assertIn("EM 57.78", hint)
+        self.assertLess(len(hint), 2600)
 
     async def test_credentials_are_left_out_and_facts_are_kept(self):
         entry = {"memory_type": "knowledge_vault", "caption": "seen on screen"}

@@ -1,7 +1,7 @@
 """The long-term memory router is meant to be cheap and predictable; these are its fixed points."""
 import pytest
 
-from longterm import merge_hits, render, route
+from longterm import excerpt, merge_hits, render, route
 
 
 @pytest.mark.parametrize("text", [
@@ -115,3 +115,10 @@ def test_credentials_are_left_out_and_facts_are_kept():
     assert merge_hits([[key, fact, card]]) == [fact]
     text, _ = render({"memories": {"knowledge_vault": {"items": [key, fact, card]}}})
     assert "$4.50" in text and "sk-demo" not in text and "4111" not in text
+
+
+def test_a_long_record_is_cut_around_the_words_searched_for():
+    page = "Introduction. " * 400 + "Table 3, Cedar ablation: 57.78" + " More text." * 400
+    assert "57.78" in excerpt(page, ["Cedar", "score"]) and len(excerpt(page, ["Cedar"])) == 2000
+    assert excerpt(page, ["absent"]) == page[:2000]
+    assert excerpt("short", ["Cedar"]) == "short"

@@ -11,7 +11,7 @@ services:
       - memory:/app/data
     environment:
       BUILD_EMBEDDINGS_FOR_MEMORY: "false"
-      MIRIX_SEARCH_CONTENT_CHARS: "6000"
+      MIRIX_SEARCH_CONTENT_CHARS: "50000"
 volumes:
   database:
   cache:

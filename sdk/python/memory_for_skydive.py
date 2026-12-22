@@ -60,7 +60,17 @@ def is_secret(item) -> bool:
     return str(item.get("sensitivity")).lower() == "high" or bool(_SECRET.search(kind))
 
 
-def format_recall(groups) -> str:
+def excerpt(text: str, words: list[str], limit: int = 2000) -> str:
+    """At most limit characters of a long text: around the words searched for, or else its beginning."""
+    low, step = text.lower(), max(1, limit // 4)
+    starts = range(0, max(1, len(text) - limit + step), step)
+    found = [sum(word.lower() in low[s : s + limit] for word in words) for s in starts]
+    best = [s for s, n in zip(starts, found) if n == max(found)]
+    start = 0 if best[0] == 0 else best[len(best) // 2]
+    return text[start : start + limit]
+
+
+def format_recall(groups, words=()) -> str:
     hits = {}
     scores = Counter()
     for group in groups:
@@ -75,7 +85,7 @@ def format_recall(groups) -> str:
     lines = []
     for key, _ in scores.most_common(8):
         hit = hits[key]
-        parts = [str(hit[field]).strip() for field in fields if hit.get(field)]
+        parts = [excerpt(str(hit[field]).strip(), words) for field in fields if hit.get(field)]
         if parts:
             lines.append(f"- ({hit.get('memory_type', 'memory')}) " + " | ".join(parts)[:2500])
     if not lines:
@@ -180,9 +190,10 @@ class Memory:
         try:
             async with asyncio.timeout(12):
                 await self._ensure()
-                queries = dict.fromkeys([task.strip(), *search_terms(task)])
+                words = search_terms(task)
+                queries = dict.fromkeys([task.strip(), *words])
                 groups = await asyncio.gather(*(self._search(query) for query in queries), return_exceptions=True)
-                return format_recall(group for group in groups if isinstance(group, list))
+                return format_recall((group for group in groups if isinstance(group, list)), words)
         except (httpx.HTTPError, TimeoutError, ValueError, RuntimeError):
             return ""
 

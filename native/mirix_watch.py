@@ -169,6 +169,16 @@ def merge_hits(found: list[list[dict[str, Any]]], limit: int = 8) -> list[dict[s
 
 
 
+def excerpt(text: str, words: list[str], limit: int) -> str:
+    """At most limit characters of a long text: around the words searched for, or else its beginning."""
+    low, step = text.lower(), max(1, limit // 4)
+    starts = range(0, max(1, len(text) - limit + step), step)
+    found = [sum(word.lower() in low[s : s + limit] for word in words) for s in starts]
+    best = [s for s, n in zip(starts, found) if n == max(found)]
+    start = 0 if best[0] == 0 else best[len(best) // 2]
+    return text[start : start + limit]
+
+
 async def call(http: aiohttp.ClientSession, method: str, path: str, timeout: float = 600, **kw: Any) -> Any:
     async with http.request(method, URL + path, headers={"X-API-Key": KEY}, timeout=aiohttp.ClientTimeout(total=timeout), **kw) as r:
         text = await r.text()
@@ -296,14 +306,23 @@ button{font-size:17px;padding:0 22px;border:0;border-radius:10px;background:#c81
 h2{font-size:14px;text-transform:uppercase;letter-spacing:1.2px;color:#6b675f;margin:22px 0 8px}
 .card{background:#fff;border-radius:10px;padding:12px 16px;margin:8px 0;border-left:5px solid #c8102e;white-space:pre-wrap}
 .card.ev{border-left-color:#3b6ea5}.tag{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:#6b675f}
-.when{color:#6b675f;font-size:14px}.empty{color:#6b675f}
+.when,summary{color:#6b675f;font-size:14px}.empty{color:#6b675f}
 </style></head><body><header><b>MIRIX Memory</b><span>%s</span>%s</header><main>
 <form method="get" action="/"><input type="text" name="q" value="%s" placeholder="Search what I have seen…" autofocus>
 <button>Search</button></form>%s</main></body></html>"""
 
 
+def value(text: Any, words: list[str], limit: int = 2500) -> str:
+    """One stored field as HTML. A long one shows the part that matches the search and opens to its full text."""
+    text = str(text or "")
+    if len(text) <= limit:
+        return html.escape(text)
+    return (f"{html.escape(excerpt(text, words, limit))}…<details><summary>Show all {len(text):,} characters</summary>"
+            f"{html.escape(text)}</details>")
+
+
 def card(kind: str, when: str, lines: list[str], cls: str = "") -> str:
-    body = "<br>".join(html.escape(x) for x in lines if x)
+    body = "<br>".join(x for x in lines if x)
     return f'<div class="card {cls}"><span class="tag">{html.escape(kind)}</span> <span class="when">{html.escape(when)}</span><br>{body}</div>'
 
 
@@ -314,7 +333,8 @@ async def panel(request: web.Request) -> web.Response:
     try:
         await ensure(http)
         if q:                                          # keyword search plus the profile: no model call, a few hundredths of a second
-            asks = list(dict.fromkeys([q, *search_terms(q)]))
+            words = search_terms(q)
+            asks = list(dict.fromkeys([q, *words]))
             got = await asyncio.gather(*(call(http, "GET", "/memory/search", timeout=60, params={
                 "user_id": USER, "query": a, "memory_type": "all", "search_method": "bm25", "limit": "8",
                 "include_core_memory": "true"}) for a in asks), return_exceptions=True)
@@ -328,7 +348,7 @@ async def panel(request: web.Request) -> web.Response:
                 parts.append(f'<p class="empty">{len(hidden)} hidden: a password, key or other sensitive entry.</p>')
             for h in hits:
                 when = str(h.get("occurred_at") or h.get("timestamp") or "")[:16].replace("T", " ")
-                parts.append(card(str(h.get("memory_type", "memory")).replace("_", " "), when, [str(h[k])[:2500] for k in FIELDS if h.get(k)]))
+                parts.append(card(str(h.get("memory_type", "memory")).replace("_", " "), when, [value(h[k], words) for k in FIELDS if h.get(k)]))
             if not hits:
                 parts.append('<p class="empty">Nothing in memory matches this.</p>')
         events = json.loads(BRIEF.read_text(encoding="utf-8")).get("events", []) if BRIEF.exists() else []
@@ -336,7 +356,7 @@ async def panel(request: web.Request) -> web.Response:
             _tasks["brief"] = asyncio.create_task(refresh_brief(http))
         parts.append("<h2>Latest events</h2>")
         for e in events[:5]:
-            parts.append(card("event", str(e.get("timestamp", ""))[:16].replace("T", " "), [e.get("summary", ""), (e.get("details") or "")[:500]], "ev"))
+            parts.append(card("event", str(e.get("timestamp", ""))[:16].replace("T", " "), [value(e.get("summary"), []), value(e.get("details"), [], 500)], "ev"))
         if not events:
             parts.append('<p class="empty">No events yet.</p>')
     except Exception as exc:  # noqa: BLE001

@@ -1,3 +1,4 @@
+import html
 import os
 import re
 import sys
@@ -20,9 +21,12 @@ HITS = [
 ]
 
 
+PAGE = "Introduction. " * 400 + "Table 3, Cedar ablation: <b>57.78</b>" + " More text." * 400
+
+
 async def mirix(http, method, path, timeout=600, **kwargs):
     if path == "/memory/search":
-        return {"results": HITS}
+        return {"results": [*HITS, {"id": "3", "memory_type": "resource", "title": "A paper", "content": PAGE}]}
     return {"id": "mock-agent"}
 
 
@@ -67,6 +71,14 @@ class PanelTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("$4.50 per TB per month", page)
         self.assertNotIn("hunter2", page)
         self.assertIn("1 hidden", page)
+
+    async def test_a_long_record_shows_the_match_and_opens_to_its_full_text(self):
+        page = await self.page(q="Cedar ablation")
+        shown, full = page.split("<details>")
+        self.assertIn("Cedar ablation: &lt;b&gt;57.78", shown)
+        self.assertLess(len(shown), len(PAGE))
+        self.assertIn(f"Show all {len(PAGE):,} characters", full)
+        self.assertIn(html.escape(PAGE), full)
 
 
 if __name__ == "__main__":
