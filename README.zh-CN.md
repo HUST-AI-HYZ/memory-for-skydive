@@ -77,13 +77,21 @@ Read https://github.com/HUST-AI-HYZ/memory-for-skydive/blob/main/AGENTS.md and a
 
 `.env` 是 Bash 脚本，里面的赋值优先于环境变量。配置值用引号包住。修改后下次启动时生效，但你自己运行的 MIRIX 服务会保留最初的 writer 配置。可单独设置 `MIRIX_LLM_BASE_URL`、`MIRIX_LLM_MODEL` 或 `MIRIX_LLM_API_KEY` 覆盖 writer 的默认配置。本地模型见[选择模型](#选择模型)。
 
-`./mirix-server/setup.sh` 从源码构建 MIRIX `df4dacd`，启动 API、数据库和缓存，并创建私有客户端密钥。使用此服务时将 `MIRIX_API_KEY` 留空，根目录的启动脚本会自动读取密钥。唯一的可选 MIRIX 源码补丁允许配置搜索结果中资源正文的截取长度，本配置将其从 200 个字符提高到 50,000 个。要使用未经修改的 MIRIX，请运行 `SEARCH_PATCH=0 ./mirix-server/setup.sh`。运行 `./mirix-server/setup.sh down` 停止服务并保留数据。
+`./mirix-server/setup.sh` 从源码构建 MIRIX `df4dacd`，启动 API、数据库和缓存，并创建私有客户端密钥。使用此服务时将 `MIRIX_API_KEY` 留空，根目录的启动脚本会自动读取密钥。脚本会给 MIRIX 源码打两个可选补丁：一个允许配置搜索结果中资源正文的截取长度，本配置将其从 200 个字符提高到 50,000 个；另一个修复[截图丢失后无法写入](#截图丢失后无法写入)的问题。要使用未经修改的 MIRIX，请运行 `SEARCH_PATCH=0 IMAGE_PATCH=0 ./mirix-server/setup.sh`。运行 `./mirix-server/setup.sh down` 停止服务并保留数据。
 
 Freefall、Open Skydive、DeskDive 和 opensky 的 `MIRIX_USER` 默认为各自的启动名称。wr-web/openskydive 仍用 `desktop`，watch-along 仍用 `desktop-watch`。每个人的每个 agent 应使用不同的固定 ID（1–128 个英文字母、数字、`_` 或 `-`）。例如在 `.env` 中不设置 ID，运行 `MIRIX_USER=freefall-alex ./run.sh freefall "..."`。旧 `.env` 中的 `MIRIX_USER=desktop` 会覆盖所有默认值。
 
 指定 agent 名称时默认每次都做 recall；设 `ROUTER=cue` 可改为按关键词触发。直接运行 `./run.sh` 仍按关键词触发。
 
 仅在隔离测试网络中使用非本机 HTTP 地址时，Freefall 和 Open Skydive 分别需要在 `.env` 中显式设置 `FREEFALL_ALLOW_CLEARTEXT_BASE_URL=1` 和 `OPENSKYDIVE_ALLOW_CLEARTEXT_BASE_URL=1`。
+
+### 截图丢失后无法写入
+
+MIRIX `df4dacd` 有时会在记忆 agent 还要用某张截图时就把它删掉。此后这个记忆用户的每次写入都会失败，服务日志里会出现 `FileMetadata not found`，新截图一直留在本地队列里。2026 年 12 月 24 日起，安装脚本会修复这个问题。
+
+**在此之前安装的？** 先运行 `git pull`，再运行一次 `./mirix-server/setup.sh`。它会重新构建服务，记忆和密钥都会保留。如果用的是自己的 MIRIX 服务，也需要打上[这个补丁](mirix-server/mirix-images-in-use.patch)。
+
+**已经写不进去了？** 只更新还不够。先停止 agent 或 watch-along，按上面的步骤更新，再运行 `./mirix-server/setup.sh mend`。它只清除记忆 agent 处理到一半的消息，已有的记忆都会保留。下次启动时，队列里的内容会重新发送。最初失败的那次写入会重做一遍，所以其中个别事件可能出现两次。
 
 ## 快速开始：wr-web/openskydive
 

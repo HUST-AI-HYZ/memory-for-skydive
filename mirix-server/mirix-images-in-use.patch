@@ -1,0 +1,125 @@
+diff --git a/mirix/server/server.py b/mirix/server/server.py
+index 04fd46b..cd2021d 100644
+--- a/mirix/server/server.py
++++ b/mirix/server/server.py
+@@ -1,3 +1,4 @@
++# Modified for MIRIX long-term memory (memory-for-skydive), 2026.
+ # inspecting tools
+ import asyncio
+ import os
+@@ -81,6 +82,7 @@ from mirix.services.block_manager import BlockManager
+ from mirix.services.client_manager import ClientManager
+ from mirix.services.cloud_file_mapping_manager import CloudFileMappingManager
+ from mirix.services.episodic_memory_manager import EpisodicMemoryManager
++from mirix.services.image_store import images_in_use
+ from mirix.services.knowledge_vault_manager import KnowledgeVaultManager
+ from mirix.services.message_manager import MessageManager
+ from mirix.services.organization_manager import OrganizationManager
+@@ -1028,15 +1030,16 @@ class AsyncServer(Server):
+             # actor (Client) for write operations (agent_manager, message persistence)
+             # user (User) for read operations (block_manager, memory filtering)
+ 
+-            usage_stats = await mirix_agent.step(
+-                input_messages=input_messages,
+-                chaining=effective_chaining,
+-                max_chaining_steps=self.max_chaining_steps,
+-                stream=token_streaming,
+-                skip_verify=True,
+-                actor=actor,  # Client for write operations (audit trail)
+-                user=user,  # User for read operations (data filtering)
+-            )
++            async with images_in_use(input_messages):
++                usage_stats = await mirix_agent.step(
++                    input_messages=input_messages,
++                    chaining=effective_chaining,
++                    max_chaining_steps=self.max_chaining_steps,
++                    stream=token_streaming,
++                    skip_verify=True,
++                    actor=actor,  # Client for write operations (audit trail)
++                    user=user,  # User for read operations (data filtering)
++                )
+ 
+         except Exception as e:
+             logger.error("Error in server._step: %s", e)
+diff --git a/mirix/services/image_store.py b/mirix/services/image_store.py
+index c875766..64d3667 100644
+--- a/mirix/services/image_store.py
++++ b/mirix/services/image_store.py
+@@ -1,3 +1,4 @@
++# Modified for MIRIX long-term memory (memory-for-skydive), 2026.
+ """Image storage for memory-add payloads.
+ 
+ An inline image (base64 or a base64 data URL) is decoded and inspected with
+@@ -35,6 +36,8 @@ import mimetypes
+ import os
+ import re
+ import tempfile
++from collections import Counter
++from contextlib import asynccontextmanager
+ from dataclasses import dataclass
+ from pathlib import Path, PurePosixPath
+ from typing import Any, Dict, Iterable, List, Optional, Sequence, Union
+@@ -681,13 +684,54 @@ async def file_ids_referenced_by_turns(
+     )
+ 
+ 
++# The images of messages that agents are working on right now.
++_IN_USE: Counter = Counter()
++
++
++@asynccontextmanager
++async def images_in_use(messages: Any, *, session_maker=None):
++    """Keep the images of ``messages`` while an agent works on them.
++
++    An agent stores its input only after the model has answered, the meta agent
++    only after its memory agents are done. Until then ``messages`` may hold no
++    reference to the images, or only the copy of a memory agent that needed a
++    second call and now deletes it. :func:`release_message_images` leaves the
++    images alone meanwhile; those that nothing refers to in the end, also after
++    a failure, are released here.
++    """
++    messages = messages if isinstance(messages, list) else [messages]
++    contents = [getattr(message, "content", None) for message in messages]
++    ids = message_image_ids(c for c in contents if isinstance(c, list))
++    _IN_USE.update(ids)
++    try:
++        yield
++    finally:
++        for file_id in ids:
++            _IN_USE[file_id] -= 1
++            if not _IN_USE[file_id]:
++                del _IN_USE[file_id]
++        if ids:
++            if session_maker is None:
++                from mirix.server.server import db_context
++
++                session_maker = db_context
++            try:
++                async with session_maker() as db:
++                    paths = await release_message_images(db, file_ids=ids)
++                    await db.commit()
++                await unlink_image_paths(paths, session_maker=session_maker)
++            except Exception:  # noqa: BLE001 — cleanup must never mask the real error
++                logger.exception("Could not release %d image(s) of a message", len(ids))
++
++
+ async def release_message_images(db, *, file_ids: Sequence[str]) -> List[str]:
+     """Release the images of agent messages just deleted in ``db``.
+ 
+     Runs inside the deleting transaction. An image still referenced elsewhere
+     is kept: by a remaining ``messages`` row of the same organization (the meta
+     agent forwards its input's images to the memory sub-agents by id), or by a
+-    conversation-store turn (a caller may reference a stored image by id). The
++    conversation-store turn (a caller may reference a stored image by id), or
++    by a message an agent is working on (:func:`images_in_use`). The
+     others lose their ``files`` rows here, but only rows MIRIX wrote for an
+     image (a managed path, see :func:`is_managed_image_path`, or a remote
+     image recorded by address); other rows a message referenced by id are
+@@ -728,6 +772,7 @@ async def release_message_images(db, *, file_ids: Sequence[str]) -> List[str]:
+         still_referenced |= await file_ids_referenced_by_turns(
+             db, organization_id=org_id, file_ids=org_ids
+         )
++    still_referenced |= _IN_USE.keys()
+     releasable = [fid for fid in org_by_id if fid not in still_referenced]
+     return await release_image_files(db, organization_id=None, file_ids=releasable)
+ 

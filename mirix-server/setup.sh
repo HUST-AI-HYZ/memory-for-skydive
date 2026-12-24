@@ -5,8 +5,8 @@ umask 077
 source ./python.sh
 python=$(find_python)
 case ${1:-up} in
-  up|down) ;;
-  *) echo 'Usage: mirix-server/setup.sh [up|down]' >&2; exit 2 ;;
+  up|down|mend) ;;
+  *) echo 'Usage: mirix-server/setup.sh [up|down|mend]' >&2; exit 2 ;;
 esac
 if [[ -f .env ]]; then source ./.env; fi
 unset OPENAI_API_KEY OPENAI_API_BASE ANTHROPIC_API_KEY GEMINI_API_KEY AZURE_API_KEY GROQ_API_KEY TOGETHER_API_KEY
@@ -39,14 +39,20 @@ fi
 if [[ ${1:-up} == down ]]; then
   "${compose[@]}" down
   exit
+elif [[ ${1:-up} == mend ]]; then
+  exec "${compose[@]}" exec -T mirix_api python - < mirix-server/mend.py
 fi
-patch=$PWD/mirix-server/mirix-search-content.patch
-if git -C "$repo" apply --reverse --check "$patch" 2>/dev/null; then
-  if [[ ${SEARCH_PATCH:-1} == 0 ]]; then git -C "$repo" apply --reverse "$patch"; fi
-elif [[ ${SEARCH_PATCH:-1} != 0 ]]; then
-  git -C "$repo" apply --check "$patch"
-  git -C "$repo" apply "$patch"
-fi
+patch_mirix() {  # the patch, and 0 to leave it out or take it back
+  local patch=$PWD/mirix-server/$1
+  if git -C "$repo" apply --reverse --check "$patch" 2>/dev/null; then
+    if [[ $2 == 0 ]]; then git -C "$repo" apply --reverse "$patch"; fi
+  elif [[ $2 != 0 ]]; then
+    git -C "$repo" apply --check "$patch"
+    git -C "$repo" apply "$patch"
+  fi
+}
+patch_mirix mirix-search-content.patch "${SEARCH_PATCH:-1}"
+patch_mirix mirix-images-in-use.patch "${IMAGE_PATCH:-1}"
 # umask 077 keeps the secrets private, but containers with other user IDs read MIRIX's public source.
 chmod -R go+rX "$repo"
 
