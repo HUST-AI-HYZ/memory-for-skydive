@@ -16,7 +16,8 @@ https://github.com/Mirix-AI/MIRIX (df4dacd)
 Upstream license attribution: Copyright 2023, Letta authors
 Optional changes: make the resource content length in search results
 configurable (the default remains 200 characters); keep the images of a
-message until every agent that works on it is done.
+message until every agent that works on it is done; add a ranked search over
+all kinds of memory.
 
 Freefall (MIT; see integrations/freefall/LICENSE-Freefall)
 https://github.com/walidboulanouar/freefall (67d3757)

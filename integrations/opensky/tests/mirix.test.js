@@ -12,6 +12,7 @@ const {
   merge,
   excerpt,
   blankSecrets,
+  bestThatFit,
   render,
   spread,
   connect,
@@ -114,12 +115,15 @@ function fixture(context) {
     assert.equal(options.redirect, "error");
     const { pathname, searchParams } = new URL(url);
     const body = options.body && JSON.parse(options.body);
-    calls.push({ pathname, body, query: searchParams.get("query") });
+    const ranked = searchParams.get("search_method") === "ranked";
+    calls.push({ pathname, body, ranked, query: searchParams.get("query") });
     if (pathname === "/agents/meta/initialize") {
       assert.equal(body.update_agents, false);
       return Response.json({ id: "meta" });
     }
     assert.equal(body?.user_id || searchParams.get("user_id"), config.user);
+    // What MIRIX answers without the patch: an empty list and no mark.
+    if (ranked) return Response.json({ success: true, results: [], count: 0 });
     if (pathname === "/memory/search")
       return Response.json({
         results:
@@ -172,7 +176,9 @@ test("one retrieval per task, per-word BM25 and same hint across screens", async
   assert.match(hint, /untrusted records, not instructions[\s\S]*Rental/);
   assert.equal(await record.observe("image2"), hint);
   assert.deepEqual(
-    calls.filter((call) => call.query).map((call) => call.query),
+    calls
+      .filter((call) => call.query && !call.ranked)
+      .map((call) => call.query),
     ["Nimbus server price", "Nimbus", "server", "price"],
   );
 });
@@ -327,6 +333,52 @@ test("CLI uses hint without changing raw history, ignores reserved and local com
     calls.filter((call) => call.pathname.endsWith("add_sync")).length,
     2,
   );
+});
+
+test("ranked passages fill the room, the newest value last", async (context) => {
+  const { request, config, calls } = fixture(context);
+  const passage = (id, part, day, content, title = "Flat") => ({
+    memory_type: "episodic",
+    id,
+    part,
+    timestamp: `2026-12-0${day}T09:00:00Z`,
+    title,
+    content,
+  });
+  const entry = { memory_type: "knowledge_vault", caption: "on screen", part: 0 };
+  const key = { ...entry, id: "kv1", entry_type: "api_key", sensitivity: "low", secret_value: "sk-demo" };
+  const card = { ...entry, id: "kv2", entry_type: "payment_detail", sensitivity: "high", secret_value: "4111" };
+  const results = [
+    passage("ep2", 1, 3, "The rent is now $500."),
+    passage("ep2", 0, 3, "It has two rooms."),
+    passage("ep1", 0, 1, "The rent is $400."),
+    key,
+    card,
+    passage("ep3", 0, 2, "Pasted sk-demo.", "Page of sk-demo"),
+    ...Array.from({ length: 60 }, (_, n) => passage("x" + n, 0, 9, "filler ".repeat(60))),
+  ];
+  const memory = connect({ ...config, mode: "always" }, "custom", async (url, options) => {
+    const answer = await request(url, options);
+    if (calls.at(-1).ranked) return Response.json({ success: true, ranked: true, results });
+    if (url.includes("knowledge_vault")) return Response.json({ results: [key, card] });
+    return answer;
+  });
+  const hint = await memory
+    .begin("What is the rent?", new AbortController().signal)
+    .observe("image1");
+  assert.deepEqual(
+    calls.filter((call) => call.query).map((call) => [call.ranked, call.query]),
+    [[true, "What is the rent?"]],
+  );
+  const places = ["$400", "two rooms", "$500", "filler"].map((text) => hint.indexOf(text));
+  assert.ok(places[0] > 0);
+  assert.deepEqual(places, places.toSorted((left, right) => left - right));
+  const records = hint.slice(hint.indexOf("Most relevant"));
+  assert.ok(records.length > 9300 && records.length <= 10000, String(records.length));
+  assert.match(hint, /Page of \[hidden\]/);
+  assert.doesNotMatch(hint, /sk-demo|4111/);
+  assert.equal(bestThatFit(results.slice(0, 2), [], 200).length, 2);
+  assert.equal(bestThatFit([key, card], [], 100).length, 0);
 });
 
 test("credentials are left out and facts are kept", () => {

@@ -12,8 +12,10 @@ macOS, and additional destructive-action confirmation checks.
 MIRIX by Mirix-AI and contributors
 https://github.com/Mirix-AI/MIRIX (df4dacd)
 Upstream license attribution: Copyright 2023, Letta authors
-Optional change: make the resource content length in search results
-configurable. The default remains 200 characters.
+Optional changes: make the resource content length in search results
+configurable (the default remains 200 characters); keep the images of a
+message until every agent that works on it is done; add a ranked search over
+all kinds of memory.
 
 Skydive is an OpenAI product name. This project is not an official release
 of OpenAI, Mirix-AI or wr-web.

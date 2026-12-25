@@ -53,6 +53,7 @@ patch_mirix() {  # the patch, and 0 to leave it out or take it back
 }
 patch_mirix mirix-search-content.patch "${SEARCH_PATCH:-1}"
 patch_mirix mirix-images-in-use.patch "${IMAGE_PATCH:-1}"
+patch_mirix mirix-ranked-search.patch "${RANKED_PATCH:-1}"
 # umask 077 keeps the secrets private, but containers with other user IDs read MIRIX's public source.
 chmod -R go+rX "$repo"
 

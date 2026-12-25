@@ -1,0 +1,386 @@
+diff --git a/mirix/server/rest_api.py b/mirix/server/rest_api.py
+index 15fdff9..1163c6a 100644
+--- a/mirix/server/rest_api.py
++++ b/mirix/server/rest_api.py
+@@ -4353,6 +4353,9 @@ async def search_memory(
+     include_core_memory: bool = Query(
+         False, description="When True, include core (block) memory in the response."
+     ),
++    whole: bool = Query(
++        False, description="Only for search_method=ranked: also the full text of long records."
++    ),
+     x_client_id: Optional[str] = Header(None),
+     x_org_id: Optional[str] = Header(None),
+ ):
+@@ -4383,6 +4386,8 @@ async def search_memory(
+                     description): true BM25, cosine and RRF, WITHOUT the retrieval
+                     gate — the top `limit` skills, each with
+                     `retrieval_scores` {bm25, cosine, rrf}.
++                    "ranked" (memory-for-skydive): one list of passages over all
++                    kinds, see mirix.services.ranked_search.
+         limit: Maximum number of results per memory type (default: 10)
+         filter_tags: Optional JSON string of filter tags (scope added automatically)
+         similarity_threshold: Optional similarity threshold for embedding search (0.0-2.0).
+@@ -4459,6 +4464,35 @@ async def search_memory(
+         except ValueError as e:
+             logger.warning("Invalid end_date format: %s", e)
+ 
++    # memory-for-skydive. "ranked": True tells a client that this server knows the
++    # method: one that does not answers with an empty list and no error.
++    if search_method == "ranked":
++        from mirix.services.ranked_search import KINDS, ranked_search
++
++        kinds = [kind for kind in KINDS if memory_type in ("all", kind)]
++        found = {"results": [], "hidden": 0}
++        if user is not None:
++            found = await ranked_search(
++                query,
++                user_id=user.id,
++                kinds=[*kinds, "core"] if include_core_memory else kinds,
++                limit=limit,
++                scopes=scopes,
++                filter_tags=parsed_filter_tags,
++                start=parsed_start_date,
++                end=parsed_end_date,
++                whole=whole,
++            )
++        return {
++            "success": True,
++            "ranked": True,
++            "query": query,
++            "memory_type": memory_type,
++            "search_method": search_method,
++            **found,
++            "count": len(found["results"]),
++        }
++
+     # Resolve the search method per memory type. FastAPI passes "" when the
+     # caller omits the query param, so "" is the "use the default" sentinel:
+     #   * procedural -> EverOS-aligned hybrid (BM25 + embedding fused via RRF),
+diff --git a/mirix/services/ranked_search.py b/mirix/services/ranked_search.py
+new file mode 100644
+index 0000000..c67fa93
+--- /dev/null
++++ b/mirix/services/ranked_search.py
+@@ -0,0 +1,300 @@
++# Added for MIRIX long-term memory (memory-for-skydive), 2026.
++"""One ranked list over all kinds of memory: ``GET /memory/search?search_method=ranked``.
++
++The other search methods return a list per kind and say nothing about their
++order, so a caller with little room does not know what to leave out. Here every
++record is cut into passages of about 400 characters, each with the title of its
++record, and all passages stand in one order for the whole question, by Okapi
++BM25 over their words. No model is called and nothing is stored.
++
++Credentials never leave this module. A knowledge vault entry that is one is
++left out, and its value is blanked in every other record before it is cut.
++
++The cut and split texts of the users who searched last stay in memory. Each
++search first asks the database for the version of every record, so a changed or
++deleted record is never shown from the old copy.
++"""
++
++from __future__ import annotations
++
++import asyncio
++import math
++import re
++import sys
++from collections import OrderedDict
++from dataclasses import dataclass
++from datetime import datetime, timezone
++from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
++
++from sqlalchemy import literal_column, null, select
++
++KINDS = ("episodic", "semantic", "resource", "procedural", "knowledge_vault")
++K1, B = 1.2, 0.75
++MAX_ITEMS = 150
++PASSAGE_CHARS = 400
++REPEAT = 0.9  # so much of its words already stands in a passage before it: a repeat
++LOOKED_AT = 400  # so many of the best passages are looked at for repeats
++COPIES = 8  # users whose texts stay in memory
++STOP_WORDS = frozenset(
++    "a an and are as at be been but by can could did do does for from had has have he her his how i if in into is it its"
++    " me my not of on or our she so than that the their them then there these they this to up us was we were what when"
++    " where which who whom whose why will with would you your".split()
++)
++# Chinese, Japanese and Korean are written without spaces between words, or with endings on them.
++_CJK = "ᄀ-ᇿ々぀-ヿㇰ-ㇿ㐀-䶿一-鿿가-힯豈-﫿ｦ-ﾟ\U00020000-\U0003ffff"
++_IS_CJK = re.compile(f"[{_CJK}]")
++_CJK_EDGE = re.compile(rf"(?<=[{_CJK}])(?=[^{_CJK}\s])|(?<=[^{_CJK}\s])(?=[{_CJK}])")
++_WORD = re.compile(r"[^\W_]+(?:[._'’@:/-][^\W_]+|_[^\W_]+)*")
++_SENTENCE_END = re.compile(r"(?<=[.!?;”\"])\s+(?=[\w“\"(])|(?<=[。！？；])")
++# The same rule as in the clients of memory-for-skydive.
++_SECRET = re.compile(
++    r"credential|passw|passcode|passphrase|secret|api.?key|access.?key|private.?key|recovery|login"
++    r"|\b(tokens?|pin|otp|cvv|ssn)\b",
++    re.I,
++)
++
++
++def words(text: str) -> List[str]:
++    """Lower case; a name like plan_01.txt also counts as its parts; a simple plural is the same word.
++
++    A run of Chinese, Japanese or Korean characters counts as its pairs of neighbours.
++    """
++    text = text.lower()
++    if _IS_CJK.search(text):
++        text = _CJK_EDGE.sub(" ", text)
++    out: List[str] = []
++    for word in _WORD.findall(text):
++        if _IS_CJK.match(word):
++            out += [word[i : i + 2] for i in range(len(word) - 1)] or [word]
++            continue
++        parts = re.split(r"[._'’@:/-]", word)
++        out += [
++            w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w
++            for w in ([word, *parts] if len(parts) > 1 else [word])
++            if w not in STOP_WORDS and (len(w) > 1 or w.isdigit())
++        ]
++    return out
++
++
++def passages(text: str) -> List[str]:
++    """Pieces of about PASSAGE_CHARS characters, cut at the end of a line or a sentence, never inside a line of a table."""
++    out: List[str] = []
++    for line in text.split("\n"):
++        line = line.strip()
++        for part in _SENTENCE_END.split(line) if len(line) > PASSAGE_CHARS else [line]:
++            if not part:
++                continue
++            if out and len(out[-1]) + len(part) + 1 <= PASSAGE_CHARS:
++                out[-1] += "\n" + part
++            else:
++                out.append(part)
++    return out
++
++
++def is_secret(entry_type: Optional[str], sensitivity: Optional[str]) -> bool:
++    return str(sensitivity).lower() == "high" or bool(_SECRET.search((entry_type or "").replace("_", " ")))
++
++
++@dataclass(frozen=True)
++class _Passage:
++    fields: Dict[str, Any]  # what the search returns
++    words: Tuple[str, ...]
++
++
++@dataclass(frozen=True)
++class _Record:
++    version: Optional[str]
++    passages: List[_Passage]
++    hidden: Tuple[str, ...] = ()  # a credential has no passages, only the words of its caption
++
++
++@dataclass
++class _Copy:
++    secrets: Tuple[str, ...]
++    records: Dict[Tuple[str, str], _Record]
++
++
++_COPIES: "OrderedDict[str, _Copy]" = OrderedDict()
++_ERASED: List[str] = []
++
++
++def forget(user_id: str) -> None:
++    """Drop the texts of a user whose memories were deleted. A search that began before keeps no copy either."""
++    _COPIES.pop(user_id, None)
++    _ERASED.append(user_id)
++
++
++def _split(text: str) -> Tuple[str, ...]:
++    return tuple(map(sys.intern, words(text)))  # one object for each word, however often it stands there
++
++
++def _iso(moment: Optional[datetime]) -> str:
++    if moment is None:
++        return ""
++    if moment.tzinfo is not None:
++        moment = moment.astimezone(timezone.utc)
++    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
++
++
++def _tables() -> Dict[str, Tuple[Any, Tuple[str, ...]]]:
++    """Kind of memory -> its table and the columns that make the text of a record, the first one being its title."""
++    from mirix.orm.block import Block
++    from mirix.orm.episodic_memory import EpisodicEvent
++    from mirix.orm.knowledge_vault import KnowledgeVaultItem
++    from mirix.orm.procedural_memory import ProceduralMemoryItem
++    from mirix.orm.resource_memory import ResourceMemoryItem
++    from mirix.orm.semantic_memory import SemanticMemoryItem
++
++    return {
++        "episodic": (EpisodicEvent, ("summary", "details")),
++        "semantic": (SemanticMemoryItem, ("name", "summary", "details")),
++        "resource": (ResourceMemoryItem, ("title", "summary", "content")),
++        "procedural": (ProceduralMemoryItem, ("name", "description", "instructions")),
++        "knowledge_vault": (KnowledgeVaultItem, ("caption", "secret_value")),
++        "core": (Block, ("label", "value")),
++    }
++
++
++def _cut(kind: str, row: Any, columns: Sequence[str], secrets: Sequence[str]) -> _Record:
++    vault = kind == "knowledge_vault"
++    if vault and is_secret(row.entry_type, row.sensitivity):
++        return _Record(row.version, [], _split(row.caption or ""))
++    title, *rest = [str(getattr(row, column) or "") for column in columns]
++    if kind == "core" and (title == "persona" or not rest[0].strip()):
++        return _Record(row.version, [])
++    body = "\n".join(text for text in rest if text)
++    for secret in secrets:
++        title, body = title.replace(secret, "[hidden]"), body.replace(secret, "[hidden]")
++    when = _iso(row.occurred_at if kind == "episodic" else row.updated_at or row.created_at)
++    out = []
++    for part, text in enumerate([body] if vault else passages(body) or [""]):
++        fields = {"memory_type": kind, "id": row.id, "timestamp": when, "part": part}
++        fields |= {"caption": title, "secret_value": text} if vault else {"title": title, "content": text}
++        if vault:
++            fields |= {"entry_type": row.entry_type, "sensitivity": row.sensitivity}
++        out.append(_Passage(fields, _split(f"{title}\n{text}")))
++    return _Record(row.version, out)
++
++
++async def _records(
++    user_id: str,
++    kinds: Sequence[str],
++    scopes: Optional[List[str]],
++    filter_tags: Optional[dict],
++    start: Optional[datetime],
++    end: Optional[datetime],
++) -> Dict[Tuple[str, str], _Record]:
++    """The records as they are in the database now; only new and changed ones are read and cut."""
++    from mirix.database.filter_tags_query import apply_memory_filters
++    from mirix.server.server import db_context
++
++    tables, erased = _tables(), len(_ERASED)
++    async with db_context() as db:
++        vault = tables["knowledge_vault"][0]
++        rows = await db.execute(
++            select(vault.secret_value, vault.entry_type, vault.sensitivity).where(
++                vault.user_id == user_id, vault.is_deleted.is_(False)
++            )
++        )
++        secrets = {str(value) for value, *kind in rows.all() if is_secret(*kind) and len(str(value)) > 3}
++        # The longest first, so that a secret inside another one leaves nothing of it behind.
++        copy = _Copy(tuple(sorted(secrets, key=lambda s: (-len(s), s))), {})
++        old = _COPIES.get(user_id)
++        known = old.records if old and old.secrets == copy.secrets else {}
++        postgres = db.get_bind().dialect.name == "postgresql"
++        for kind in kinds:
++            model, columns = tables[kind]
++            # PostgreSQL gives a row a new xmin with every change, whoever makes it. Elsewhere nothing is reused.
++            version = literal_column(f"{model.__tablename__}.xmin::text") if postgres else null()
++            query = select(model.id, version).where(model.user_id == user_id)
++            if kind == "episodic" and start:
++                query = query.where(model.occurred_at >= start)
++            if kind == "episodic" and end:
++                query = query.where(model.occurred_at <= end)
++            query = apply_memory_filters(query, model, filter_tags, scopes=scopes).order_by(model.created_at, model.id)
++            new = []
++            for row_id, current in (await db.execute(query)).all():
++                record = known.get((kind, row_id))
++                if record is None or current is None or record.version != current:
++                    record = None
++                    new.append(row_id)
++                copy.records[kind, row_id] = record  # keeps the order, also for those that are read below
++            names = [*columns, "id", "created_at", "updated_at"]
++            names += ["occurred_at"] if kind == "episodic" else ["entry_type", "sensitivity"] if kind == "knowledge_vault" else []
++            for at in range(0, len(new), 500):
++                chunk = select(version.label("version"), *(getattr(model, name) for name in names)).where(
++                    model.id.in_(new[at : at + 500]), model.is_deleted.is_(False)
++                )
++                read = (await db.execute(chunk)).all()
++                cut = await asyncio.to_thread(lambda: [_cut(kind, row, columns, copy.secrets) for row in read])
++                copy.records.update({(kind, row.id): record for row, record in zip(read, cut)})
++    # What was deleted between the two queries was not read and is not shown.
++    copy.records = {key: record for key, record in copy.records.items() if record is not None}
++    if user_id in _ERASED[erased:]:
++        return copy.records
++    _COPIES[user_id] = copy
++    _COPIES.move_to_end(user_id)
++    while len(_COPIES) > COPIES:
++        _COPIES.popitem(last=False)
++    return copy.records
++
++
++def _within(own: Set[str], other: Set[str]) -> bool:
++    return len(own & other) >= REPEAT * len(own)
++
++
++def _without_repeats(ranked: Sequence[_Passage]) -> List[_Passage]:
++    """Leave out what almost repeats a better passage. If both say almost the same, the newer one is kept in its place."""
++    kept: List[_Passage] = []
++    seen: List[Set[str]] = []
++    for passage in ranked:
++        own = set(passage.words)
++        twin = next((n for n, other in enumerate(seen) if own and _within(own, other)), None)
++        if twin is None:
++            kept.append(passage)
++            seen.append(own)
++        elif passage.fields["timestamp"] > kept[twin].fields["timestamp"] and _within(seen[twin], own):
++            kept[twin], seen[twin] = passage, own
++    return kept
++
++
++def _rank(query: str, records: Sequence[_Record]) -> Tuple[List[_Passage], int]:
++    """The best passages first, and how many credentials the question would have found."""
++    asked: Dict[str, Dict[int, int]] = {word: {} for word in words(query)}  # word -> passage -> how often
++    docs = [passage for record in records for passage in record.passages]
++    hidden = sum(any(word in asked for word in record.hidden) for record in records)
++    for i, doc in enumerate(docs):
++        for word in filter(asked.__contains__, doc.words):
++            asked[word][i] = asked[word].get(i, 0) + 1
++    mean = sum(len(doc.words) for doc in docs) / (len(docs) or 1)
++    scores = [0.0] * len(docs)
++    for found in asked.values():
++        idf = math.log(1 + (len(docs) - len(found) + 0.5) / (len(found) + 0.5))
++        for i, n in found.items():
++            scores[i] += idf * n * (K1 + 1) / (n + K1 * (1 - B + B * len(docs[i].words) / mean))
++    best = sorted((i for i, score in enumerate(scores) if score > 0), key=lambda i: (-scores[i], i))
++    return _without_repeats([docs[i] for i in best[:LOOKED_AT]]), hidden
++
++
++async def ranked_search(
++    query: str,
++    *,
++    user_id: str,
++    kinds: Sequence[str],
++    limit: int,
++    scopes: Optional[List[str]] = None,
++    filter_tags: Optional[dict] = None,
++    start: Optional[datetime] = None,
++    end: Optional[datetime] = None,
++    whole: bool = False,
++) -> Dict[str, Any]:
++    """The best passages first; with ``whole`` also the full text of a record that has more than one."""
++    records = await _records(user_id, kinds, scopes, filter_tags, start, end)
++    found, hidden = await asyncio.to_thread(_rank, query, list(records.values()))
++    results = [passage.fields for passage in found[: max(0, min(limit, MAX_ITEMS))]]
++    if whole:
++        for n, fields in enumerate(results):
++            parts = records[fields["memory_type"], fields["id"]].passages
++            if len(parts) > 1:
++                results[n] = fields | {"whole": "\n".join(part.fields["content"] for part in parts)}
++    return {"results": results, "hidden": hidden}
+diff --git a/mirix/services/user_manager.py b/mirix/services/user_manager.py
+index a2ae406..f8c456a 100755
+--- a/mirix/services/user_manager.py
++++ b/mirix/services/user_manager.py
+@@ -1,3 +1,4 @@
++# Modified for MIRIX long-term memory (memory-for-skydive), 2026.
+ from typing import List, Optional, Tuple
+ 
+ from sqlalchemy import select
+@@ -388,6 +389,11 @@ class UserManager:
+             experience_count = await skill_experience_manager.delete_by_user_id(user_id=user_id)
+             logger.debug("Bulk deleted %d skill experiences", experience_count)
+ 
++            # memory-for-skydive: the ranked search keeps a copy of the texts.
++            from mirix.services.ranked_search import forget
++
++            forget(user_id)
++
+             # The served skills' feedback quotes the user's transcripts too.
+             from mirix.services.skill_session_feedback import SkillSessionFeedbackManager
+ 

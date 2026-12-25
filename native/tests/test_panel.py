@@ -24,9 +24,15 @@ HITS = [
 PAGE = "Introduction. " * 400 + "Table 3, Cedar ablation: <b>57.78</b>" + " More text." * 400
 
 
+RANKED = {"success": True, "search_method": "ranked", "results": [], "count": 0}      # MIRIX without the patch
+PASSAGE = {"id": "3", "memory_type": "resource", "timestamp": "2026-12-20T09:15:00Z", "title": "A paper"}
+
+
 async def mirix(http, method, path, timeout=600, **kwargs):
     if path == "/memory/search" and kwargs["params"]["memory_type"] == "knowledge_vault":
         return {"results": HITS}
+    if path == "/memory/search" and kwargs["params"]["search_method"] == "ranked":
+        return RANKED
     if path == "/memory/search":
         return {"results": [*HITS, {"id": "3", "memory_type": "resource", "title": "A paper", "content": PAGE},
                             {"id": "4", "memory_type": "episodic", "details": "Signed in with hunter2"}]}
@@ -75,6 +81,17 @@ class PanelTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("hunter2", page)
         self.assertIn("Signed in with [hidden]", page)
         self.assertIn("1 hidden", page)
+
+    async def test_ranked_passages_stay_apart_and_open_to_their_record_once(self):
+        found = {"success": True, "ranked": True, "hidden": 2, "results": [
+            {**PASSAGE, "part": 1, "content": "Cedar: 57.78", "whole": PAGE + " hunter2"}, HITS[0],
+            {**PASSAGE, "part": 0, "content": "Seen with hunter2", "title": "hunter2 page", "whole": PAGE + " hunter2"}]}
+        with patch.dict(RANKED, found):
+            page = await self.page(q="Cedar ablation")
+        self.assertLess(page.index("Cedar: 57.78"), page.index("Seen with [hidden]"))
+        self.assertIn("[hidden] page", page)
+        self.assertNotIn("hunter2", page)
+        self.assertEqual((page.count("2026-12-20 09:15"), page.count("Show all"), page.count("2 hidden")), (2, 1, 1))
 
     async def test_a_long_record_shows_the_match_and_opens_to_its_full_text(self):
         page = await self.page(q="Cedar ablation")

@@ -53,7 +53,7 @@ cp deskdive.example.toml deskdive.toml
 
 ## 工作原理
 
-补丁只修改已有的 `src/models/exchange/bounded.rs`，另加 `mirix.rs`，使用 HTTP 推理层的消息、工具与完成路径，不改写 `memory.md`，也不改变执行权限。脚本将 `DESKDIVE_MIRIX_BRIDGE` 指向可信的 `bridge.py`。通过标准输入输出传送 JSON，不新增监听端口。Python 复用参考项目 `longterm.py` 的逻辑。路由器在原始请求前加入非指令性记录；模型也可单独调用只读 `recall` 工具，每任务最多两次。BM25 分别搜索完整问题及最多六个关键词，按重复命中次数合并并整理结果。
+补丁只修改已有的 `src/models/exchange/bounded.rs`，另加 `mirix.rs`，使用 HTTP 推理层的消息、工具与完成路径，不改写 `memory.md`，也不改变执行权限。脚本将 `DESKDIVE_MIRIX_BRIDGE` 指向可信的 `bridge.py`。通过标准输入输出传送 JSON，不新增监听端口。Python 复用参考项目 `longterm.py` 的逻辑。路由器在原始请求前加入非指令性记录；模型也可单独调用只读 `recall` 工具，每任务最多两次。搜索时查询与问题最相关的片段；如果服务端没有统一排序搜索，则用 BM25 分别搜索完整问题及最多六个关键词，按重复命中次数合并。
 
 任务完成时，原始要求、工具及执行结果、回答和从不同观察 frame 中均匀选取的 JPEG 会原子写入本地队列。recall 也可看到尚未写完的任务摘要。CLI 退出后，`run.sh` 依次发送、失败时指数退避重试。只有 `add_sync` 返回 `success=true` 且 `status=processed` 才算成功，最后刷新本地摘要。中断后队列保留。可在 `longterm_log.jsonl` 查看 `queued`、`write`、`write_failed` 和 `recall`。取得文件锁后最多等待一小时。更换凭据前应用相同配置执行 `--drain`。采用至少一次投递，响应丢失可能造成重复写入。不会自动删除远端记忆。
 

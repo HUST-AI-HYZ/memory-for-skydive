@@ -95,6 +95,18 @@ def merge_hits(found: list[list[dict[str, Any]]], limit: int = 8) -> list[dict[s
     return [first[k] for k in sorted(first, key=lambda k: -score[k])][:limit]
 
 
+def best_that_fit(hits: list[dict[str, Any]], room: int) -> list[dict[str, Any]]:
+    """The best passages of a ranked search that fit into room characters, the oldest first: a newer value stands after
+    an older one. Passages of one record share its id and are not merged."""
+    chosen = []
+    for h in hits:
+        lines, _ = render_hits([] if is_secret(h) else [h])
+        if lines and len(lines[0]) < room:
+            room -= len(lines[0]) + 1
+            chosen.append(h)
+    return sorted(chosen, key=lambda h: (str(h.get("timestamp")), str(h.get("id")), h.get("part") or 0))
+
+
 
 def blank_secrets(text: str, vault: list[dict[str, Any]]) -> str:
     """MIRIX can repeat a credential in its other memories. Take the values of secret vault entries out of those too."""
@@ -145,7 +157,8 @@ def render(resp: dict[str, Any], hits: list[dict[str, Any]] | None = None, limit
         lines, n = render_hits(hits)
         if lines:
             counts["search"] = n
-            out += ["Most relevant things in memory for this request:"] + lines
+            order = ", oldest first" if "part" in hits[0] else ""
+            out += [f"Most relevant things in memory for this request{order}:"] + lines
     core = [b for scope in ((mem.get("core") or {}).get("scopes") or {}).values() for b in scope.get("items", [])
             if b.get("label") != "persona" and (b.get("value") or "").strip()]
     if core:
@@ -263,8 +276,22 @@ class LongTermMemory:
         return self._agent_id
 
     async def _search(self, query: str) -> dict[str, Any]:
-        """Keyword search for the whole query and for each of its words, put together (see search_terms)."""
+        """One ranked list of passages. A server that does not know it is asked for the whole query and for each of its
+        words, put together (see search_terms)."""
         words = search_terms(query)
+        ask = {"user_id": self.user, "query": query.strip(), "memory_type": "all", "search_method": "ranked", "limit": "150"}
+        try:
+            found = await self._get("/memory/search", ask) or {}
+        except Exception:  # noqa: BLE001 - the other search follows
+            found = {}
+        ranked = found.get("ranked") is True  # MIRIX without the patch answers with an empty list and without this mark
+        hits = found["results"] if ranked else await self._search_words(query, words)
+        return {
+            "ranked": ranked,
+            "results": [{k: excerpt(v, words) if isinstance(v, str) else v for k, v in hit.items()} for hit in hits],
+        }
+
+    async def _search_words(self, query: str, words: list[str]) -> list[dict[str, Any]]:
         asks = list(dict.fromkeys([query.strip(), *words]))
         got = await asyncio.gather(*(self._get("/memory/search", {
             "user_id": self.user, "query": a, "memory_type": "all", "search_method": "bm25", "limit": "8"}) for a in asks if a),
@@ -272,9 +299,7 @@ class LongTermMemory:
         good = [(g or {}).get("results") or [] for g in got if not isinstance(g, Exception)]
         if got and not good:
             raise got[0]
-        return {"results": [
-            {k: excerpt(v, words) if isinstance(v, str) else v for k, v in hit.items()} for hit in merge_hits(good)
-        ]}
+        return merge_hits(good)
 
     async def _vault(self) -> list[dict[str, Any]]:
         params = {"user_id": self.user, "query": "", "memory_type": "knowledge_vault", "search_method": "bm25", "limit": "1000"}
@@ -301,6 +326,8 @@ class LongTermMemory:
                 if not resp and isinstance(found, Exception):
                     raise found
             hits = [] if isinstance(found, Exception) else (found or {}).get("results") or []
+            if hits and found.get("ranked"):  # the profile and the latest events keep their place, up to half of the room
+                hits = best_that_fit(hits, max(5000, 10000 - len(render(resp)[0]) - 70))
             text, counts = render(resp, hits)
             if not isinstance(found, Exception):
                 text = blank_secrets(text, await self._vault())

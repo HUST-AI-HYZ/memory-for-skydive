@@ -172,6 +172,8 @@ def test_recall_searches_each_word_and_merges(tmp_path):
     async def get(path, params, timeout=0):
         if params["memory_type"] == "knowledge_vault":
             return {"results": []}
+        if params["search_method"] == "ranked":  # what MIRIX answers without the patch
+            return {"success": True, "search_method": "ranked", "results": [], "count": 0}
         asked.append(params["query"])
         return {"results": {"Nimbus": [rental], "server": [paper, rental], "price": [rental]}.get(params["query"], [])}
 
@@ -217,6 +219,45 @@ def test_a_note_goes_to_long_term_memory_at_once_even_when_sessions_are_held(tmp
     assert len(sent) == 1 and "aisle seats" in sent[0]["messages"][0]["content"][0]["text"]
     assert sent[0]["session_id"].startswith("skydive-note-")
     assert [p.name for p in m._items()] == ["1_s1.json"]                     # the session is still held for its batch
+
+
+def test_a_ranked_search_fills_the_room_with_the_newest_value_last(tmp_path):
+    import asyncio
+    import json
+
+    from openskydive.longterm import LongTermMemory
+
+    m = LongTermMemory(url="http://x", api_key="k", user="u", llm_base_url="", llm_api_key="", llm_model="m", data_dir=tmp_path)
+
+    def passage(id, part, day, text, title="Flat"):
+        return {"memory_type": "episodic", "id": id, "part": part, "timestamp": f"2026-12-{day:02}T09:00:00Z",
+                "title": title, "content": text}
+
+    entry = {"memory_type": "knowledge_vault", "caption": "seen on screen", "timestamp": "2026-12-04T09:00:00Z", "part": 0}
+    key = {**entry, "id": "kv1", "entry_type": "api_key", "sensitivity": "low", "secret_value": "sk-demo"}
+    card = {**entry, "id": "kv2", "entry_type": "payment_detail", "sensitivity": "high", "secret_value": "4111"}
+    best_first = [passage("ep2", 1, 3, "The rent is now $500."), passage("ep2", 0, 3, "It has two rooms."),
+                  passage("ep1", 0, 1, "The rent is $400."), key, card, passage("ep3", 0, 2, "Pasted sk-demo.", "Page of sk-demo"),
+                  *(passage(f"x{n:02}", 0, 9, "filler " * 60) for n in range(60))]
+    asked = []
+
+    async def ensure():
+        return "agent"
+
+    async def get(path, params, timeout=0):
+        if params["memory_type"] == "knowledge_vault":
+            return {"results": [key, card]}
+        asked.append((params["search_method"], params["query"]))
+        return {"success": True, "ranked": True, "results": best_first, "count": len(best_first)}
+
+    m._ensure, m._get = ensure, get
+    core = {"scopes": {"rw": {"items": [{"label": "human", "value": "Keeps notes as .md"}]}}}
+    m.brief_path.write_text(json.dumps({"memories": {"core": core}}))
+    text = asyncio.run(m.recall("What is the rent?")).text
+    assert asked == [("ranked", "What is the rent?")]
+    assert text.index("$400") < text.index("two rooms") < text.index("$500") < text.index("filler")
+    assert 9400 < len(text) <= 10000 and "Keeps notes as .md" in text
+    assert "sk-demo" not in text and "4111" not in text and "Page of [hidden]" in text
 
 
 def test_credentials_are_left_out_and_facts_are_kept():

@@ -324,13 +324,35 @@ def value(text: str, words: list[str], limit: int) -> str:
     """One stored field as HTML. A long one shows the part that matches the search and opens to its full text."""
     if len(text) <= limit:
         return html.escape(text)
-    return (f"{html.escape(excerpt(text, words, limit))}…<details><summary>Show all {len(text):,} characters</summary>"
-            f"{html.escape(text)}</details>")
+    return f"{html.escape(excerpt(text, words, limit))}…{full_text(text)}"
+
+
+def full_text(text: str) -> str:
+    return f"<details><summary>Show all {len(text):,} characters</summary>{html.escape(text)}</details>"
 
 
 def card(kind: str, when: str, lines: list[str], cls: str = "") -> str:
     body = "<br>".join(x for x in lines if x)
     return f'<div class="card {cls}"><span class="tag">{html.escape(kind)}</span> <span class="when">{html.escape(when)}</span><br>{body}</div>'
+
+
+async def search(http: aiohttp.ClientSession, q: str, words: list[str]) -> tuple[list[dict[str, Any]], int]:
+    """The best hits, and how many credentials were left out. One ranked list of passages; a server that does not know it
+    is asked for the whole query and for each of its words."""
+    ask = {"user_id": USER, "memory_type": "all", "include_core_memory": "true"}
+    try:
+        found = await call(http, "GET", "/memory/search", timeout=60, params={
+            **ask, "query": q, "search_method": "ranked", "limit": "25", "whole": "true"}) or {}
+    except Exception:  # noqa: BLE001 - the other search follows
+        found = {}
+    if found.get("ranked") is True:                    # MIRIX without the patch answers with an empty list and without this mark
+        return [h for h in found["results"] if not is_secret(h)], found.get("hidden", 0)
+    got = await asyncio.gather(*(call(http, "GET", "/memory/search", timeout=60, params={
+        **ask, "query": a, "search_method": "bm25", "limit": "8"}) for a in dict.fromkeys([q, *words])), return_exceptions=True)
+    good = [(g or {}).get("results") or [] for g in got if not isinstance(g, Exception)]
+    if not good:
+        raise got[0]
+    return merge_hits(good), len({str(h.get("id")) for hits in good for h in hits if is_secret(h)})
 
 
 async def panel(request: web.Request) -> web.Response:
@@ -347,21 +369,17 @@ async def panel(request: web.Request) -> web.Response:
 
         if q:                                          # keyword search plus the profile: no model call, a few hundredths of a second
             words = search_terms(q)
-            asks = list(dict.fromkeys([q, *words]))
-            got = await asyncio.gather(*(call(http, "GET", "/memory/search", timeout=60, params={
-                "user_id": USER, "query": a, "memory_type": "all", "search_method": "bm25", "limit": "8",
-                "include_core_memory": "true"}) for a in asks), return_exceptions=True)
-            good = [(g or {}).get("results") or [] for g in got if not isinstance(g, Exception)]
-            if not good:
-                raise got[0]
-            hits = merge_hits(good)
-            hidden = {str(h.get("id")) for found in good for h in found if is_secret(h)}
+            hits, hidden = await search(http, q, words)
             parts.append(f"<h2>Found for “{html.escape(q)}” ({len(hits)})</h2>")
             if hidden:
-                parts.append(f'<p class="empty">{len(hidden)} hidden: a password, key or other sensitive entry.</p>')
+                parts.append(f'<p class="empty">{hidden} hidden: a password, key or other sensitive entry.</p>')
+            opened = set()
             for h in hits:
                 when = str(h.get("occurred_at") or h.get("timestamp") or "")[:16].replace("T", " ")
-                parts.append(card(str(h.get("memory_type", "memory")).replace("_", " "), when, [show(h[k], words) for k in FIELDS if h.get(k)]))
+                lines = [show(h[k], words) for k in FIELDS if h.get(k)]
+                if h.get("whole") and h["id"] not in opened:           # a passage: its record opens to the full text, once
+                    opened.add(h["id"]); lines.append(full_text(blank_secrets(h["whole"], vault)))
+                parts.append(card(str(h.get("memory_type", "memory")).replace("_", " "), when, lines))
             if not hits:
                 parts.append('<p class="empty">Nothing in memory matches this.</p>')
         events = json.loads(BRIEF.read_text(encoding="utf-8")).get("events", []) if BRIEF.exists() else []

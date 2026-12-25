@@ -83,7 +83,7 @@ The six Git submodules under `upstream/` are pinned originals. Setup clones them
 
 `.env` is a trusted Bash file; quote values. Its assignments take precedence over environment variables. Changes apply at the next launch, but a MIRIX server of your own keeps its first writer settings. Override any writer setting independently with `MIRIX_LLM_BASE_URL`, `MIRIX_LLM_MODEL` or `MIRIX_LLM_API_KEY`. For localhost see [Choosing a model](#choosing-a-model).
 
-`./mirix-server/setup.sh` builds MIRIX `df4dacd` from source, starts the API and its database and cache, and creates a private client key. Leave `MIRIX_API_KEY` blank for this server. The root launchers load the key automatically. Setup makes two optional changes to the MIRIX source. One increases the configurable resource excerpt returned by search from 200 to 50,000 characters in this setup. The other [keeps a screenshot until MIRIX is done with it](#writes-that-stop-after-a-lost-screenshot). Use `SEARCH_PATCH=0 IMAGE_PATCH=0 ./mirix-server/setup.sh` for unmodified MIRIX. Stop with `./mirix-server/setup.sh down` (keeps data).
+`./mirix-server/setup.sh` builds MIRIX `df4dacd` from source, starts the API and its database and cache, and creates a private client key. Leave `MIRIX_API_KEY` blank for this server. The root launchers load the key automatically. Setup makes three optional changes to the MIRIX source. One adds the [ranked search](#how-it-works) that the clients use. One increases the configurable resource excerpt returned by the older search from 200 to 50,000 characters in this setup. One [keeps a screenshot until MIRIX is done with it](#writes-that-stop-after-a-lost-screenshot). Use `SEARCH_PATCH=0 IMAGE_PATCH=0 RANKED_PATCH=0 ./mirix-server/setup.sh` for unmodified MIRIX. Stop with `./mirix-server/setup.sh down` (keeps data).
 
 `MIRIX_USER` defaults to the launch name for `freefall`, `open-skydive`, `deskdive` and `opensky`. wr-web/openskydive keeps `desktop` and watch-along keeps `desktop-watch`. Use a stable ID per person and agent (1–128 ASCII letters, digits, `_` or `-`). For example, leave the ID unset in `.env` and run `MIRIX_USER=freefall-alex ./run.sh freefall "..."`. An old `.env` with `MIRIX_USER=desktop` overrides every agent default.
 
@@ -91,11 +91,13 @@ Named launches recall on every task by default. Set `ROUTER=cue` for cue-based r
 
 For non-loopback HTTP on an isolated test network only, Freefall and Open Skydive require explicit opt-in via `FREEFALL_ALLOW_CLEARTEXT_BASE_URL=1` and `OPENSKYDIVE_ALLOW_CLEARTEXT_BASE_URL=1` respectively in `.env`.
 
+To update, run `git pull` and `./mirix-server/setup.sh` again. It rebuilds the server and keeps your memories and key. Agents that are already installed keep their copy of the client, which still works. To renew one, move its folder in `.local` aside and run its setup again.
+
 ### Writes that stop after a lost screenshot
 
 MIRIX `df4dacd` can delete a screenshot while its memory agents still need it. From then on every write for that memory user fails. The server log shows `FileMetadata not found`, and new screenshots wait in the local queue. Since December 24, 2026, setup applies a repair.
 
-**Installed earlier?** Run `git pull` and then `./mirix-server/setup.sh` again. It rebuilds the server and keeps your memories and key. A MIRIX server of your own needs [the patch](mirix-server/mirix-images-in-use.patch), too.
+**Installed earlier?** Update as above. A MIRIX server of your own needs [the patch](mirix-server/mirix-images-in-use.patch), too.
 
 **Already stuck?** The update alone does not free a memory user whose writes fail. Stop the agent or watch-along, update as above and run `./mirix-server/setup.sh mend`. It clears the messages that the memory agents were working on and leaves all memories in place. At the next start the queue is sent. The write that failed first is repeated, so a few of its events can appear twice.
 
@@ -153,12 +155,12 @@ Watch-along checks every 4 seconds and keeps changed frames. Normally it queues 
 
 ## How it works
 
-MIRIX uses multiple agents for core, episodic, semantic, procedural, resource and knowledge-vault memory. wr-web/openskydive and watch-along search with BM25, merge whole-query and individual keyword hits, and use separate memory users by default. wr-web/openskydive recognizes references to the past, queues task history and screenshots on disk, and forwards new “remember” notes separately. See [configuration and tests](docs/usage.md) and [two-day examples](examples/README.md).
+MIRIX uses multiple agents for core, episodic, semantic, procedural, resource and knowledge-vault memory. A recall asks once for a ranked list over all kinds of memory (BM25 over passages of about 400 characters). The best passages that fit are shown oldest first, so a newer value stands after an older one. A MIRIX server without [our patch](mirix-server/mirix-ranked-search.patch) is searched for the whole query and for single keywords instead. wr-web/openskydive and watch-along use separate memory users by default. wr-web/openskydive recognizes references to the past, queues task history and screenshots on disk, and forwards new “remember” notes separately. See [configuration and tests](docs/usage.md) and [two-day examples](examples/README.md).
 
 ## Known limitations
 
 - A short-lived view can fall between samples or be omitted when the client selects up to six frames. A slow repaint can arrive after the final capture. Open Skydive waits up to one second for a new client frame, then falls back to the latest available in-task frame.
-- Memories in our tests were stored in English. Non-English keywords, long lists and details outside the returned excerpt may be missed.
+- The search compares words, not meanings. Chinese, Japanese and Korean text is compared by pairs of characters. A question in another language than the memory can miss it; memories in our tests were stored in English. Long lists and details outside the returned passages may be missed, too.
 - Watch-along sees pixels and foreground window metadata, not speech or who acted. It cannot see content between samples.
 - The writer can misread small text in screenshots. In our one-hour session it stored a model name and a number from a paper table incorrectly, and short summary memories added further errors. Check important numbers against the original source.
 - Recall and action checks are heuristic. A mislabeled click may pass.

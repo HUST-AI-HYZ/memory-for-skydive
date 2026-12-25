@@ -91,41 +91,61 @@ function excerpt(text, words, limit = 2000) {
   const start = best[0] && best[best.length >> 1];
   return text.slice(start, start + limit);
 }
+const fields = [
+  "occurred_at",
+  "timestamp",
+  "title",
+  "name",
+  "caption",
+  "summary",
+  "details",
+  "secret_value",
+  "content",
+  "description",
+  "instructions",
+  "steps",
+  "source",
+];
+function row(item, words) {
+  if (typeof item === "string") return item.slice(0, 2500);
+  return fields
+    .map((field) => item[field])
+    .filter(Boolean)
+    .map((value) =>
+      typeof value === "string" ? excerpt(value, words) : value,
+    )
+    .join(" | ")
+    .slice(0, 2500);
+}
+// The best passages of a ranked search that fit into room characters, the
+// oldest first: a newer value stands after an older one. Passages of one
+// record share its id and are not merged.
+function bestThatFit(passages, words, room) {
+  const chosen = [];
+  for (const item of passages) {
+    const size = isSecret(item) ? 0 : row(item, words).length + 3;
+    if (!size || size > room) continue;
+    room -= size;
+    chosen.push(item);
+  }
+  const key = (item) => [item.timestamp, item.id].join(" ");
+  return chosen.sort(
+    (left, right) =>
+      (key(left) > key(right)) - (key(left) < key(right)) ||
+      left.part - right.part,
+  );
+}
 function render(memories, hits, words = []) {
   const lines = [];
   function section(title, records) {
     const rows = records
       .filter((item) => !isSecret(item))
-      .map((item) =>
-        typeof item === "string"
-          ? item
-          : [
-              "occurred_at",
-              "timestamp",
-              "title",
-              "name",
-              "caption",
-              "summary",
-              "details",
-              "secret_value",
-              "content",
-              "description",
-              "instructions",
-              "steps",
-              "source",
-            ]
-              .map((field) => item[field])
-              .filter(Boolean)
-              .map((value) =>
-                typeof value === "string" ? excerpt(value, words) : value,
-              )
-              .join(" | "),
-      )
+      .map((item) => row(item, words))
       .filter(Boolean);
-    if (rows.length)
-      lines.push(title, ...rows.map((row) => "- " + row.slice(0, 2500)));
+    if (rows.length) lines.push(title, ...rows.map((text) => "- " + text));
   }
-  section("Most relevant things in memory:", hits);
+  const order = hits[0] && "part" in hits[0] ? ", oldest first" : "";
+  section(`Most relevant things in memory${order}:`, hits);
   section(
     "About the user:",
     Object.values(memories.core?.scopes || {})
@@ -275,34 +295,56 @@ function connect(config, provider, request = fetch) {
       await ensure();
       signal.throwIfAborted();
       const timeout = AbortSignal.any([signal, AbortSignal.timeout(30000)]);
-      const search = (word, memory_type, limit) =>
+      const search = (word, memory_type, limit, search_method = "bm25") =>
         call(
           "/memory/search?" +
             new URLSearchParams({
               user_id: user,
               query: word,
               memory_type,
-              search_method: "bm25",
+              search_method,
               limit,
             }),
           undefined,
           timeout,
         );
-      const searches = [...new Set([query.trim(), ...terms(query)])].map(
-        (word) => search(word, "all", 8),
-      );
-      const [profile, ...found] = await Promise.allSettled([
-        call(
-          "/memory/retrieve/conversation",
-          { user_id: user, limit: 6, messages: [message("user", query)] },
-          timeout,
-        ),
-        ...searches,
+      const words = terms(query);
+      // One ranked list of passages. MIRIX without the patch answers with an
+      // empty list and without the mark; then the whole query and its words
+      // are searched one by one.
+      const searches = async () => {
+        const answer = await search(query.trim(), "all", 150, "ranked").catch(
+          () => null,
+        );
+        if (answer?.ranked === true)
+          return { ranked: true, found: [{ value: answer }] };
+        return {
+          found: await Promise.allSettled(
+            [...new Set([query.trim(), ...words])].map((word) =>
+              search(word, "all", 8),
+            ),
+          ),
+        };
+      };
+      const [[profile], { ranked, found }] = await Promise.all([
+        Promise.allSettled([
+          call(
+            "/memory/retrieve/conversation",
+            { user_id: user, limit: 6, messages: [message("user", query)] },
+            timeout,
+          ),
+        ]),
+        searches(),
       ]);
-      const hits = merge(found.map((result) => result.value?.results || []));
+      const memories = profile.value?.memories || {};
+      // The profile and events keep their place, up to half of the room.
+      const room = Math.max(5000, 9900 - render(memories, [], words).length);
+      const hits = ranked
+        ? bestThatFit(found[0].value.results, words, room)
+        : merge(found.map((result) => result.value?.results || []));
       const vault = await search("", "knowledge_vault", 1000);
       const text = blankSecrets(
-        render(profile.value?.memories || {}, hits, terms(query)),
+        render(memories, hits, words),
         vault.results || [],
       );
       log("recall", {
@@ -477,6 +519,7 @@ module.exports = {
   merge,
   excerpt,
   blankSecrets,
+  bestThatFit,
   render,
   spread,
 };
