@@ -1,0 +1,300 @@
+diff --git a/mirix/services/ranked_search.py b/mirix/services/ranked_search.py
+index c67fa93..335e3bb 100644
+--- a/mirix/services/ranked_search.py
++++ b/mirix/services/ranked_search.py
+@@ -5,7 +5,8 @@ The other search methods return a list per kind and say nothing about their
+ order, so a caller with little room does not know what to leave out. Here every
+ record is cut into passages of about 400 characters, each with the title of its
+ record, and all passages stand in one order for the whole question, by Okapi
+-BM25 over their words. No model is called and nothing is stored.
++BM25 over their words and by the cosine of embeddings (ranked_vectors), the two
++orders joined by reciprocal rank. Without embeddings the words alone decide.
+ 
+ Credentials never leave this module. A knowledge vault entry that is one is
+ left out, and its value is blanked in every other record before it is cut.
+@@ -28,8 +29,10 @@ from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+ 
+ from sqlalchemy import literal_column, null, select
+ 
++from mirix.services import ranked_vectors
++
+ KINDS = ("episodic", "semantic", "resource", "procedural", "knowledge_vault")
+-K1, B = 1.2, 0.75
++K1, B, K = 1.2, 0.75, 60
+ MAX_ITEMS = 150
+ PASSAGE_CHARS = 400
+ REPEAT = 0.9  # so much of its words already stands in a passage before it: a repeat
+@@ -258,8 +261,12 @@ def _without_repeats(ranked: Sequence[_Passage]) -> List[_Passage]:
+     return kept
+ 
+ 
+-def _rank(query: str, records: Sequence[_Record]) -> Tuple[List[_Passage], int]:
+-    """The best passages first, and how many credentials the question would have found."""
++def _order(scores: Sequence[float]) -> List[int]:
++    return sorted((i for i, score in enumerate(scores) if score > 0), key=lambda i: (-scores[i], i))
++
++
++def _rank(query: str, records: Sequence[_Record], near: Optional[Sequence[float]] = None) -> Tuple[List[_Passage], int]:
++    """The best passages first, and how many credentials the question would have found. ``near``: a cosine per passage."""
+     asked: Dict[str, Dict[int, int]] = {word: {} for word in words(query)}  # word -> passage -> how often
+     docs = [passage for record in records for passage in record.passages]
+     hidden = sum(any(word in asked for word in record.hidden) for record in records)
+@@ -272,8 +279,11 @@ def _rank(query: str, records: Sequence[_Record]) -> Tuple[List[_Passage], int]:
+         idf = math.log(1 + (len(docs) - len(found) + 0.5) / (len(found) + 0.5))
+         for i, n in found.items():
+             scores[i] += idf * n * (K1 + 1) / (n + K1 * (1 - B + B * len(docs[i].words) / mean))
+-    best = sorted((i for i, score in enumerate(scores) if score > 0), key=lambda i: (-scores[i], i))
+-    return _without_repeats([docs[i] for i in best[:LOOKED_AT]]), hidden
++    if near is not None:
++        orders, scores = (_order(scores), _order(near)), [0.0] * len(docs)
++        for place, i in (pair for order in orders for pair in enumerate(order, 1)):
++            scores[i] += 1 / (K + place)
++    return _without_repeats([docs[i] for i in _order(scores)[:LOOKED_AT]]), hidden
+ 
+ 
+ async def ranked_search(
+@@ -289,12 +299,14 @@ async def ranked_search(
+     whole: bool = False,
+ ) -> Dict[str, Any]:
+     """The best passages first; with ``whole`` also the full text of a record that has more than one."""
++    erased = len(_ERASED)
+     records = await _records(user_id, kinds, scopes, filter_tags, start, end)
+-    found, hidden = await asyncio.to_thread(_rank, query, list(records.values()))
++    near = await ranked_vectors.nearness(query, user_id, records, lambda: user_id in _ERASED[erased:])
++    found, hidden = await asyncio.to_thread(_rank, query, list(records.values()), near)
+     results = [passage.fields for passage in found[: max(0, min(limit, MAX_ITEMS))]]
+     if whole:
+         for n, fields in enumerate(results):
+             parts = records[fields["memory_type"], fields["id"]].passages
+             if len(parts) > 1:
+                 results[n] = fields | {"whole": "\n".join(part.fields["content"] for part in parts)}
+-    return {"results": results, "hidden": hidden}
++    return {"results": results, "hidden": hidden, "embeddings": near is not None}
+diff --git a/mirix/services/ranked_vectors.py b/mirix/services/ranked_vectors.py
+new file mode 100644
+index 0000000..d1bb5d6
+--- /dev/null
++++ b/mirix/services/ranked_vectors.py
+@@ -0,0 +1,203 @@
++# Added for MIRIX long-term memory (memory-for-skydive), 2026.
++"""Search by meaning for the ranked search, with embeddings from an endpoint of the user's choice.
++
++This file is only here if MIRIX_EMBED_MODEL was set when mirix-server/setup.sh
++ran. Every passage goes to ``<MIRIX_EMBED_BASE_URL>/embeddings`` once, as
++ranked_search has cut it, so with credentials blanked; every question goes there
++too. The vectors stay in the table ``ranked_vectors``, one row for each record,
++and go when the record, its text or the model changes.
++
++A search waits at most WAIT seconds. If vectors are still missing then, or the
++endpoint fails, it ranks by words alone, and the missing ones are worked out in
++the background for the next search.
++"""
++
++from __future__ import annotations
++
++import asyncio
++import hashlib
++import os
++import time
++from collections import OrderedDict
++from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
++
++import httpx
++import numpy as np
++from sqlalchemy import Column, LargeBinary, MetaData, String, Table, delete, insert, or_, select, union_all
++
++from mirix.log import get_logger
++
++URL = os.environ.get("MIRIX_EMBED_BASE_URL", "").rstrip("/") + "/embeddings"
++MODEL = os.environ.get("MIRIX_EMBED_MODEL", "")
++KEY = os.environ.get("MIRIX_EMBED_API_KEY", "")
++WAIT = 4  # seconds in which a search has its vectors or goes without them
++PAUSE = 60  # seconds without a new attempt after the endpoint failed
++MAX_CHARS = 2000  # of a passage; only a very long line of a table has more
++TEXTS = 10  # in one request, some providers take no more
++REQUESTS = 8  # at the same time
++RECORDS = 40  # stored together, so that a restart loses little
++COPIES = 8  # users whose vectors stay in memory
++
++logger = get_logger(__name__)
++_TABLE = Table(
++    "ranked_vectors",
++    MetaData(),
++    Column("record_id", String, primary_key=True),
++    Column("user_id", String, nullable=False, index=True),
++    Column("digest", String, nullable=False),
++    Column("vectors", LargeBinary, nullable=False),  # 16-bit floats, passage after passage
++)
++_Known = Dict[str, Tuple[str, np.ndarray]]  # record -> digest of model and texts, vectors
++_KNOWN: "OrderedDict[str, _Known]" = OrderedDict()
++_TASKS: Dict[str, "asyncio.Task[None]"] = {}
++_WRITING = asyncio.Lock()
++_paused_until = 0.0
++
++
++def _texts(record: Any) -> List[str]:
++    fields = [passage.fields for passage in record.passages]
++    texts = (f"{f.get('title', f.get('caption'))}\n{f.get('content', f.get('secret_value'))}" for f in fields)
++    return [text.strip()[:MAX_CHARS] or "-" for text in texts]
++
++
++def _digest(record: Any) -> str:
++    return hashlib.sha256("\0".join([MODEL, *_texts(record)]).encode("utf-8", "replace")).hexdigest()
++
++
++async def _embed(texts: Sequence[str]) -> List[Optional[np.ndarray]]:
++    """One vector of length 1 for each text, or None for a text that the endpoint refuses."""
++    gate = asyncio.Semaphore(REQUESTS)
++
++    async def ask(part: Sequence[str]) -> List[Optional[np.ndarray]]:
++        for attempt in range(3):
++            async with gate:
++                answer = await http.post(URL, json={"model": MODEL, "input": list(part)})
++            if answer.status_code != 429 and answer.status_code < 500:
++                break
++            await asyncio.sleep(2**attempt)
++        if answer.status_code in (400, 413, 422):  # one text of these may be the reason
++            return [vector for text in part for vector in await ask([text])] if len(part) > 1 else [None]
++        answer.raise_for_status()
++        rows = [row["embedding"] for row in sorted(answer.json()["data"], key=lambda row: row["index"])]
++        if len(rows) != len(part):
++            raise ValueError(f"{len(rows)} vectors for {len(part)} texts")
++        return [row / (np.linalg.norm(row) or 1) for row in np.asarray(rows, dtype=np.float32)]
++
++    async with httpx.AsyncClient(timeout=120, headers={"Authorization": f"Bearer {KEY}"} if KEY else {}) as http:
++        parts = await asyncio.gather(*(ask(texts[at : at + TEXTS]) for at in range(0, len(texts), TEXTS)))
++    return [vector for part in parts for vector in part]
++
++
++async def _load(user_id: str) -> _Known:
++    from mirix.server.server import db_context
++
++    if user_id not in _KNOWN:
++        async with _WRITING, db_context() as db:
++            await (await db.connection()).run_sync(_TABLE.metadata.create_all)
++            await db.commit()
++            rows = await db.execute(select(_TABLE).where(_TABLE.c.user_id == user_id))
++            _KNOWN[user_id] = {row.record_id: (row.digest, np.frombuffer(row.vectors, "<f2")) for row in rows.all()}
++    _KNOWN.move_to_end(user_id)
++    while len(_KNOWN) > COPIES:
++        _KNOWN.popitem(last=False)
++    return _KNOWN[user_id]
++
++
++async def _update(
++    user_id: str, known: _Known, credentials: Sequence[str], missing: Mapping[str, Any], size: int, gone: Callable[[], bool]
++) -> None:
++    """Drop the vectors of deleted records and of what is a credential now, then work out and store the missing ones."""
++    from mirix.server.server import db_context
++    from mirix.services.ranked_search import _tables
++
++    async with _WRITING, db_context() as db:
++        models = [model for model, _ in _tables().values()]
++        there = union_all(*(select(m.id).where(m.user_id == user_id, m.is_deleted.is_(False)) for m in models))
++        old = or_(_TABLE.c.record_id.not_in(there), _TABLE.c.record_id.in_(credentials))
++        old = delete(_TABLE).where(_TABLE.c.user_id == user_id, old)
++        for record_id in (await db.execute(old.returning(_TABLE.c.record_id))).scalars().all():
++            known.pop(record_id, None)
++        await db.commit()
++    records = list(missing.items())
++    for at in range(0, len(records), RECORDS):
++        some = records[at : at + RECORDS]
++        vectors = iter(await _embed([text for _, record in some for text in _texts(record)]))
++        rows = []
++        for record_id, record in some:
++            own = [next(vectors) for _ in record.passages]
++            packed = np.stack([np.zeros(size) if v is None else v for v in own]).astype("<f2").tobytes()
++            rows.append({"record_id": record_id, "user_id": user_id, "digest": _digest(record), "vectors": packed})
++        async with _WRITING, db_context() as db:
++            if gone():  # the memories were erased in the meantime
++                return
++            await db.execute(delete(_TABLE).where(_TABLE.c.record_id.in_([row["record_id"] for row in rows])))
++            await db.execute(insert(_TABLE), rows)
++            await db.commit()
++            known.update({row["record_id"]: (row["digest"], np.frombuffer(row["vectors"], "<f2")) for row in rows})
++
++
++def _failed(error: BaseException) -> None:
++    global _paused_until
++    _paused_until = time.monotonic() + PAUSE
++    logger.warning("Ranked search goes by words alone, no embeddings: %r", error)
++
++
++def _start(user_id: str, *work: Any) -> "asyncio.Task[None]":
++    def done(task: "asyncio.Task[None]") -> None:
++        _TASKS.pop(user_id, None)
++        if not task.cancelled() and task.exception():
++            _failed(task.exception())
++
++    task = _TASKS[user_id] = asyncio.create_task(_update(user_id, *work))
++    task.add_done_callback(done)
++    return task
++
++
++async def nearness(query: str, user_id: str, records: Mapping[Any, Any], gone: Callable[[], bool]) -> Optional[List[float]]:
++    """The cosine of the question and every passage, in the order of the records; None to rank by words alone."""
++    until = time.monotonic() + WAIT
++    if not query.strip() or time.monotonic() < _paused_until:
++        return None
++    try:
++        async with asyncio.timeout(WAIT):
++            known = await _load(user_id)
++            question = (await _embed([query.strip()[:MAX_CHARS]]))[0]
++        if question is None:
++            raise ValueError("the endpoint refuses the question")
++    except Exception as error:
++        _failed(error)
++        return None
++    cut = {record_id: record for (_, record_id), record in records.items() if record.passages}
++    wanted = await asyncio.to_thread(lambda: {i: (_digest(r), len(r.passages) * len(question)) for i, r in cut.items()})
++    while True:
++        have = {i: known[i] for i in cut if i in known}
++        missing = {i: r for i, r in cut.items() if i not in have or (have[i][0], have[i][1].size) != wanted[i]}
++        if user_id not in _TASKS and (missing or len(known) > len(have)):
++            credentials = [i for (_, i), record in records.items() if i in known and not record.passages]
++            _start(user_id, known, credentials, missing, len(question), gone)
++        if not missing:
++            break
++        await asyncio.wait({_TASKS[user_id]}, timeout=max(0, until - time.monotonic()))
++        if time.monotonic() >= until or time.monotonic() < _paused_until or gone():
++            return None
++    rows = [have[i][1].reshape(len(r.passages), -1) for i, r in cut.items()]
++    near = await asyncio.to_thread(lambda: [row.astype(np.float32) @ question for row in rows])
++    return np.concatenate(near).tolist() if near else None
++
++
++async def forget(user_id: str) -> None:
++    """Delete the vectors of a user whose memories were deleted, after ranked_search.forget has marked the user."""
++    from mirix.server.server import db_context
++
++    async with _WRITING, db_context() as db:
++        _KNOWN.pop(user_id, None)
++        await (await db.connection()).run_sync(_TABLE.metadata.create_all)
++        await db.execute(delete(_TABLE).where(_TABLE.c.user_id == user_id))
++        await db.commit()
++
++
++if __name__ == "__main__":  # mirix-server/setup.sh asks whether the endpoint works
++    try:
++        print(f"Embeddings: {MODEL} answers, {len(asyncio.run(_embed(['ready']))[0])} numbers for each passage.")
++    except Exception as error:
++        print(f"Embeddings: {MODEL} does not answer, so the search goes by words alone. {type(error).__name__}: {error}")
+diff --git a/mirix/services/user_manager.py b/mirix/services/user_manager.py
+index f8c456a..2a74e3e 100755
+--- a/mirix/services/user_manager.py
++++ b/mirix/services/user_manager.py
+@@ -389,10 +389,11 @@ class UserManager:
+             experience_count = await skill_experience_manager.delete_by_user_id(user_id=user_id)
+             logger.debug("Bulk deleted %d skill experiences", experience_count)
+ 
+-            # memory-for-skydive: the ranked search keeps a copy of the texts.
+-            from mirix.services.ranked_search import forget
++            # memory-for-skydive: the ranked search keeps a copy of the texts, and their embeddings.
++            from mirix.services import ranked_search, ranked_vectors
+ 
+-            forget(user_id)
++            ranked_search.forget(user_id)
++            await ranked_vectors.forget(user_id)
+ 
+             # The served skills' feedback quotes the user's transcripts too.
+             from mirix.services.skill_session_feedback import SkillSessionFeedbackManager

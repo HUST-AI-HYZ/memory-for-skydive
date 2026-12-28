@@ -1,0 +1,6 @@
+services:
+  mirix_api:
+    environment:
+      MIRIX_EMBED_BASE_URL:
+      MIRIX_EMBED_MODEL:
+      MIRIX_EMBED_API_KEY:

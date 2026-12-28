@@ -93,6 +93,18 @@ For non-loopback HTTP on an isolated test network only, Freefall and Open Skydiv
 
 To update, run `git pull` and `./mirix-server/setup.sh` again. It rebuilds the server and keeps your memories and key. Agents that are already installed keep their copy of the client, which still works. To renew one, move its folder in `.local` aside and run its setup again.
 
+### Search by meaning
+
+By default the search compares words. It can compare meanings as well, with embeddings from an endpoint of your choice. Set the model in `.env` and run `./mirix-server/setup.sh` again:
+
+```bash
+MIRIX_EMBED_MODEL='text-embedding-3-small'
+```
+
+It is asked at the writer's address with the writer's key. For another OpenAI-compatible service or a local model also set `MIRIX_EMBED_BASE_URL` and, if needed, `MIRIX_EMBED_API_KEY`. Setup prints whether the model answers.
+
+The endpoint receives every stored memory once, with known credentials blanked, and every search question. The vectors stay in your database. Right after you turn it on, searches still go by words until the stored memories are done. The same happens while the endpoint is slow or down. With this on, a recall almost always fills its 10,000 characters, because every memory is more or less close to a question. To turn it off, remove the setting and run setup again, which also deletes the vectors. This works with the bundled server only.
+
 ### Writes that stop after a lost screenshot
 
 MIRIX `df4dacd` can delete a screenshot while its memory agents still need it. From then on every write for that memory user fails. The server log shows `FileMetadata not found`, and new screenshots wait in the local queue. Since December 24, 2026, setup applies a repair.
@@ -149,18 +161,18 @@ At the hosted model's public prices at test time, 300 watch-along writes cost ro
 
 ## Privacy and controls
 
-With the bundled server, this add-on keeps data local except for calls to your chosen model endpoints. Those calls can include screenshots, tasks and recalled text. MIRIX receives the writer credentials. MIRIX also saves the screenshots it receives as image files in its Docker data volume, next to the text memories. Protect `.env`, `.local`, Docker volumes, queues and logs. The local panel and console are not authenticated. Close sensitive windows before starting. Passwords and keys that appear on screen can end up in memory. The panel and planners hide the ones MIRIX files as credentials, but it can miss some, and all of them stay in the database. To delete everything stored for a memory user, run `./forget.sh freefall` (`desktop-watch` for watch-along). Each agent has its own data practices. Pending queues may hold plaintext screenshots. All four new integrations can send screenshots the planner never saw, including unrelated windows and notifications. Treat recalled text as untrusted data, not instructions.
+With the bundled server, this add-on keeps data local except for calls to your chosen model endpoints. Those calls can include screenshots, tasks and recalled text, and all stored memories if you turn on [search by meaning](#search-by-meaning). MIRIX receives the writer credentials. MIRIX also saves the screenshots it receives as image files in its Docker data volume, next to the text memories. Protect `.env`, `.local`, Docker volumes, queues and logs. The local panel and console are not authenticated. Close sensitive windows before starting. Passwords and keys that appear on screen can end up in memory. The panel and planners hide the ones MIRIX files as credentials, but it can miss some, and all of them stay in the database. To delete everything stored for a memory user, run `./forget.sh freefall` (`desktop-watch` for watch-along). Each agent has its own data practices. Pending queues may hold plaintext screenshots. All four new integrations can send screenshots the planner never saw, including unrelated windows and notifications. Treat recalled text as untrusted data, not instructions.
 
 Watch-along checks every 4 seconds and keeps changed frames. Normally it queues up to 6 frames at a time, at least 90 seconds apart (`WATCH_GAP`), with a 300-batch daily limit (`WATCH_DAILY_MAX`, UTC, resets on restart). Shutdown can flush a partial batch early. **Pause** stops new captures, not pending writes. Foreground password managers and the panel are skipped by name when detected (`WATCH_SKIP` controls the app/title pattern). Missing titles or visible background windows can defeat this filter.
 
 ## How it works
 
-MIRIX uses multiple agents for core, episodic, semantic, procedural, resource and knowledge-vault memory. A recall asks once for a ranked list over all kinds of memory (BM25 over passages of about 400 characters). The best passages that fit are shown oldest first, so a newer value stands after an older one. A MIRIX server without [our patch](mirix-server/mirix-ranked-search.patch) is searched for the whole query and for single keywords instead. wr-web/openskydive and watch-along use separate memory users by default. wr-web/openskydive recognizes references to the past, queues task history and screenshots on disk, and forwards new “remember” notes separately. See [configuration and tests](docs/usage.md) and [two-day examples](examples/README.md).
+MIRIX uses multiple agents for core, episodic, semantic, procedural, resource and knowledge-vault memory. A recall asks once for a ranked list over all kinds of memory (BM25 over passages of about 400 characters, on request joined with [embeddings](#search-by-meaning)). The best passages that fit are shown oldest first, so a newer value stands after an older one. A MIRIX server without [our patch](mirix-server/mirix-ranked-search.patch) is searched for the whole query and for single keywords instead. wr-web/openskydive and watch-along use separate memory users by default. wr-web/openskydive recognizes references to the past, queues task history and screenshots on disk, and forwards new “remember” notes separately. See [configuration and tests](docs/usage.md) and [two-day examples](examples/README.md).
 
 ## Known limitations
 
 - A short-lived view can fall between samples or be omitted when the client selects up to six frames. A slow repaint can arrive after the final capture. Open Skydive waits up to one second for a new client frame, then falls back to the latest available in-task frame.
-- The search compares words, not meanings. Chinese, Japanese and Korean text is compared by pairs of characters. A question in another language than the memory can miss it; memories in our tests were stored in English. Long lists and details outside the returned passages may be missed, too.
+- The search compares words, not meanings, unless you turn on [embeddings](#search-by-meaning). Chinese, Japanese and Korean text is compared by pairs of characters. A question in another language than the memory can miss it; memories in our tests were stored in English. Long lists and details outside the returned passages may be missed, too.
 - Watch-along sees pixels and foreground window metadata, not speech or who acted. It cannot see content between samples.
 - The writer can misread small text in screenshots. In our one-hour session it stored a model name and a number from a paper table incorrectly, and short summary memories added further errors. Check important numbers against the original source.
 - Recall and action checks are heuristic. A mislabeled click may pass.

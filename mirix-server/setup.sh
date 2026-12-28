@@ -33,7 +33,16 @@ PY
 fi
 compose=(docker compose -p mirix-for-skydive --env-file "$PWD/.local/server.env"
          -f "$repo/docker-compose.yml" -f "$PWD/mirix-server/override.yml")
-if [[ ${MIRIX_LLM_BASE_URL:-} == *://host.docker.internal:* ]]; then
+embed=${MIRIX_EMBED_MODEL:-}
+if [[ -n $embed ]]; then
+  if [[ -z ${MIRIX_EMBED_BASE_URL:-} ]]; then  # the writer's endpoint; its key goes to no other address
+    MIRIX_EMBED_BASE_URL=${MIRIX_LLM_BASE_URL:-${MODEL_BASE_URL:-https://api.openai.com/v1}}
+    MIRIX_EMBED_API_KEY=${MIRIX_EMBED_API_KEY:-${MIRIX_LLM_API_KEY:-${MODEL_API_KEY:-}}}
+  fi
+  export MIRIX_EMBED_MODEL MIRIX_EMBED_BASE_URL MIRIX_EMBED_API_KEY=${MIRIX_EMBED_API_KEY:-}
+  compose+=(-f "$PWD/mirix-server/embeddings.yml")
+fi
+if [[ "${MIRIX_LLM_BASE_URL:-} ${MIRIX_EMBED_BASE_URL:-}" == *://host.docker.internal:* ]]; then
   compose+=(-f "$PWD/mirix-server/host.yml")
 fi
 if [[ ${1:-up} == down ]]; then
@@ -51,9 +60,15 @@ patch_mirix() {  # the patch, and 0 to leave it out or take it back
     git -C "$repo" apply "$patch"
   fi
 }
+if [[ -n $embed && ${RANKED_PATCH:-1} == 0 ]]; then
+  echo 'MIRIX_EMBED_MODEL needs the ranked search. Remove RANKED_PATCH=0 or MIRIX_EMBED_MODEL.' >&2
+  exit 2
+fi
+patch_mirix mirix-embeddings.patch 0  # first, because it changes files of the ranked search
 patch_mirix mirix-search-content.patch "${SEARCH_PATCH:-1}"
 patch_mirix mirix-images-in-use.patch "${IMAGE_PATCH:-1}"
 patch_mirix mirix-ranked-search.patch "${RANKED_PATCH:-1}"
+if [[ -n $embed ]]; then patch_mirix mirix-embeddings.patch 1; fi
 # umask 077 keeps the secrets private, but containers with other user IDs read MIRIX's public source.
 chmod -R go+rX "$repo"
 
@@ -85,4 +100,9 @@ if [[ ! -s .local/credentials/api-key ]]; then
     -v "$PWD/.local/credentials:/credentials" mirix_api python - < mirix-server/make_api_key.py
 fi
 test -s .local/credentials/api-key
+if [[ -n $embed ]]; then
+  "${compose[@]}" exec -T mirix_api python -m mirix.services.ranked_vectors 2>/dev/null | grep '^Embeddings:' || true
+else  # what an earlier setup with embeddings has left
+  db psql -q -U mirix -d mirix -c 'set client_min_messages = warning' -c 'drop table if exists ranked_vectors'
+fi
 echo 'MIRIX is ready. Launchers read the private key from .local/credentials/api-key.'
