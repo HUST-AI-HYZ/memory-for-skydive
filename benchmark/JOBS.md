@@ -35,10 +35,10 @@ row, writing and desk. Use a distinct name for each. For the published subset:
 
 ## Run on a desktop
 
-The integration's `upstream/opensky` must have commit `74d5ffc89b2e226566711c428eb3aff845706757` available. `git archive` reads that object without changing the checkout. Set `OPENSKY_REPO` to an absolute path to another clone if needed.
+The folder `mirix/upstream/opensky` must have commit `74d5ffc89b2e226566711c428eb3aff845706757` available. `git archive` reads that object without changing the checkout. Set `OPENSKY_REPO` to an absolute path to another clone if needed.
 
 ```sh
-git -C ../upstream/opensky fetch origin 74d5ffc89b2e226566711c428eb3aff845706757
+git -C ../mirix/upstream/opensky fetch origin 74d5ffc89b2e226566711c428eb3aff845706757
 bash loop/world/desktop/image.sh
 bash loop/record/image.sh
 bash loop/agent/image.sh
