@@ -19,19 +19,19 @@ configurable (the default remains 200 characters); keep the images of a
 message until every agent that works on it is done; add a ranked search over
 all kinds of memory, on request with embeddings.
 
-Freefall (MIT; see integrations/freefall/LICENSE-Freefall)
+Freefall (MIT; see mirix/integrations/freefall/LICENSE-Freefall)
 https://github.com/walidboulanouar/freefall (67d3757)
 Copyright (c) 2026 Freefall contributors
 Changes: add a typed CLI opt-in, planner-frame observer, memory client,
 private recall hints and a task/receipt adapter.
 
-opensky (MIT; see integrations/opensky/LICENSE.opensky)
+opensky (MIT; see mirix/integrations/opensky/LICENSE.opensky)
 https://github.com/saadkamal/opensky (4c1b65e)
 Copyright (c) 2026 Saad Kamal and Opensky contributors
 Changes: adapt the memory client to JavaScript, integrate the typed CLI,
 add periodic and post-task captures and update the product guide.
 
-Open Skydive (MIT; see integrations/open-skydive/LICENSE.upstream)
+Open Skydive (MIT; see mirix/integrations/open-skydive/LICENSE.upstream)
 https://github.com/Anil-matcha/open-skydive (ccca466)
 Copyright (c) 2026 Freefall contributors (original work, https://github.com/walidboulanouar/freefall)
 Copyright (c) 2026 Open Skydive contributors

@@ -5,7 +5,7 @@
 在用 coding agent？把这一行发给它：
 
 ```text
-Read https://github.com/HUST-AI-HYZ/memory-for-skydive/blob/main/AGENTS.md and add Memory for Skydive to this project.
+Read https://github.com/HUST-AI-HYZ/memory-for-skydive/blob/main/mirix/AGENTS.md and add Memory for Skydive to this project.
 ```
 
 **复制一个文件，调用两次：** 任务开始前用 `recall`，结束后用 `save`。

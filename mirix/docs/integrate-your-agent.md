@@ -5,7 +5,7 @@
 Using a coding agent? Give it this line:
 
 ```text
-Read https://github.com/HUST-AI-HYZ/memory-for-skydive/blob/main/AGENTS.md and add Memory for Skydive to this project.
+Read https://github.com/HUST-AI-HYZ/memory-for-skydive/blob/main/mirix/AGENTS.md and add Memory for Skydive to this project.
 ```
 
 **Copy one file, add two calls:** `recall` before the task, `save` after it.
