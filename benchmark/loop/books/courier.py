@@ -1,0 +1,7 @@
+"""The Wickmoor Lantern: six short pieces, written by hand. No job needs them."""
+NEWS = [("The clock of the town hall is right again", "For eleven years it was a quarter past four in Wickmoor. On Monday a boy of twelve climbed up with a toothbrush and a drop of oil.|The mayor thanks him and asks everybody to get used to it slowly."),
+        ("Goat elected into the garden club", "There were seven votes for the goat and five for the treasurer. Nobody can explain it, and nobody wants to count again.|The goat took office at noon and ate the minutes."),
+        ("Ferry sold by mistake", "In the list of the auction stood \"one old boat with a horn\". A dentist from the hills has bought it for ninety dollars and does not know where to put it.|The council offers him a hundred."),
+        ("The longest queue of the winter", "Two hundred people stood in front of the bakery on Saturday, because each of them thought that the others knew something.|There were rolls, as on every Saturday. They were gone by nine."),
+        ("Choir sings in the lift", "The lift of the savings bank stood still for fifty minutes on Tuesday, with nine altos in it. The people in the hall applauded twice.|They want to do it again, but on purpose."),
+        ("A bench for people who do not talk", "It stands behind the library, it is painted grey, and there is a sign on it. On the first day somebody asked whether that was the bench.|He was forgiven.")]

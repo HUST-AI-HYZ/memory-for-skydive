@@ -1,0 +1,7 @@
+"""The Lakeside Lantern: six short pieces, written by hand. No job needs them."""
+NEWS = [("The clock on the pier goes backward", "Since Tuesday the clock on the pier has been going backward. The man who looks after it says that it has always wanted to.|Two couples have used the hour that was left over to get engaged."),
+        ("A goat reads the notice board", "At the parish hall a goat has eaten the notice on the choir, the notice on the bridge, and half of the notice on goats.|The choir sings on Sunday all the same. Nobody knows about the bridge."),
+        ("Nine pancakes for the ferryman", "The ferryman of the upper lake has eaten nine pancakes on his last trip of the year, between one bank and the other.|He says that the wind was against him, otherwise it would have been seven."),
+        ("The library lends out umbrellas", "Whoever brings back a book in the rain may take an umbrella along. After one week forty-one were on their way.|Three have come back, and one of them was not from the library."),
+        ("A snowman stands for mayor", "He was built in front of the town hall, with a hat and a program. The program had one sentence on it: Colder.|The town clerk has found no rule against it, and is still looking."),
+        ("The longest scarf in the valley is finished", "It took eleven winters and reaches from the bakery to the fire station. The baker holds one end.|On Saturday it is washed. The fire brigade helps with the hose.")]

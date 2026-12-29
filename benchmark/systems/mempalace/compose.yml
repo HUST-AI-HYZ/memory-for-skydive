@@ -1,0 +1,34 @@
+# MemPalace as its makers publish it, with serve.py in place of its MCP server. One container per repetition, started and
+# removed by bench/systems/mempalace.py. It needs no other service and no language model. Settings: systems/IMAGES.md.
+services:
+  api:
+    image: ghcr.io/mempalace/mempalace:3.12.0@sha256:437d8579e047a404a93a93af12b72736a2e004672ccddbbf1145a8abf6b71095
+    container_name: ${SYS_PROJECT}-api
+    network_mode: bridge                                             # one network per run would use up the address ranges of Docker
+    ports: ["127.0.0.1:${SYS_PORT}:8080"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    user: ${SYS_USER}                                                # the store is a folder of this machine, so its files belong to who runs it
+    entrypoint: [python, /serve.py]
+    cpus: 8                                                          # the same for every repetition of every system
+    environment:
+      HOME: /palace
+      SYS_PALACE_WAY: ${SYS_PALACE_WAY}                              # mine or note, see serve.py
+      MEMPALACE_PALACE_PATH: /palace/palace
+      MEMPALACE_EMBEDDING_MODEL: ${SYS_PALACE_MODEL}
+      MEMPALACE_EMBEDDING_API_URL: ${SYS_EMBED_URL}
+      MEMPALACE_EMBEDDING_API_MODEL: ${SYS_EMBED_MODEL}
+      MEMPALACE_EMBEDDING_API_KEY: ${SYS_EMBED_KEY}
+      MEMPALACE_EMBEDDING_THREADS: "8"                               # its default is half of all the cores it sees, also with a limit
+      OMP_NUM_THREADS: "8"
+      OPENBLAS_NUM_THREADS: "8"
+      RAYON_NUM_THREADS: "8"
+      TOKIO_WORKER_THREADS: "8"
+      TZ: UTC
+      LD_PRELOAD: /clock/simclock.so
+      SIMCLOCK_FILE: /clock/offset
+    volumes:
+      - ${SYS_STORE}:/palace
+      - ./.cache/all-MiniLM-L6-v2:/palace/.cache/chroma/onnx_models/all-MiniLM-L6-v2:ro
+      - ./serve.py:/serve.py:ro
+      - ${SYS_CLOCK_LIB}:/clock/simclock.so:ro
+      - ${SYS_CLOCK}:/clock/offset:ro

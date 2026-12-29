@@ -1,0 +1,24 @@
+# Settings of Codex for the agent's container; opensky adds its own on the command line (no shell, no web search, no apps).
+openai_base_url = "http://127.0.0.1:8700/v1"
+cli_auth_credentials_store = "file"
+check_for_update_on_startup = false
+include_environment_context = false       # would tell the model today's real date
+[analytics]
+enabled = false
+[skills.bundled]
+enabled = false
+[features]
+multi_agent = false
+goals = false
+sleep_tool = false
+view_image = false
+image_generation = false
+skill_search = false
+plugins = false
+remote_plugin = false
+hooks = false
+browser_use = false
+computer_use = false
+in_app_browser = false
+tool_suggest = false
+enable_request_compression = false        # the relay reads the requests to keep the pictures

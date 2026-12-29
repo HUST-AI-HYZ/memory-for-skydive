@@ -1,0 +1,39 @@
+# The two databases that MemOS keeps its memories in: images and versions of docker/docker-compose.yml in github.com/MemTensor/MemOS at v2.0.36. Started and stopped by bench/systems/memos.py; the server
+# itself runs beside them from systems/memos/.venv. Changed: names, ports only on 127.0.0.1, a password of its own, limits for memory and CPUs, data in the folder of the run and written as our user, no reports home.
+services:
+  neo4j:
+    image: neo4j:5.26.6@sha256:eef89955a0ff6ce578ec5fb264333818bb2f56e169bcb8dda5bcadad1fc48893
+    container_name: ${SYS_PROJECT}-neo4j
+    user: ${SYS_ME}
+    network_mode: bridge                                            # one network per run would use up the address ranges of Docker
+    ports: ["127.0.0.1:${SYS_BOLT}:7687", "127.0.0.1:${SYS_NEO4J}:7474"]
+    cpus: 4
+    mem_limit: 4g
+    stop_grace_period: 60s
+    environment:
+      NEO4J_ACCEPT_LICENSE_AGREEMENT: "yes"
+      NEO4J_AUTH: neo4j/${SYS_SECRET}
+      NEO4J_server_memory_heap_max__size: 1500m                     # it would take its share of the 2 TB of this machine
+      NEO4J_server_memory_pagecache_size: 1g
+      NEO4J_dbms_usage__report_enabled: "false"
+      NEO4J_db_tx__log_preallocate: "false"                         # otherwise every empty store takes 0.5 GB
+      TZ: UTC
+    volumes: ["${SYS_STORE}/neo4j/data:/data", "${SYS_STORE}/neo4j/logs:/logs"]
+    healthcheck: {test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:7474 || exit 1"], interval: 2s, timeout: 10s, retries: 90}
+  qdrant:
+    image: qdrant/qdrant:v1.15.3@sha256:31407c0e8e32eb771b71718f1a4772e2ad47a07557917b21ac96792f40eb8007
+    container_name: ${SYS_PROJECT}-qdrant
+    user: ${SYS_ME}
+    network_mode: bridge
+    ports: ["127.0.0.1:${SYS_QDRANT}:6333"]
+    cpus: 2
+    mem_limit: 2g
+    environment:
+      QDRANT__SERVICE__GRPC_PORT: 6334
+      QDRANT__SERVICE__HTTP_PORT: 6333
+      QDRANT__TELEMETRY_DISABLED: "true"
+      QDRANT__STORAGE__SNAPSHOTS_PATH: /qdrant/storage/snapshots    # these two lie in a folder of root in the image
+      QDRANT_INIT_FILE_PATH: /qdrant/storage/.qdrant-initialized
+      TZ: UTC
+    volumes: ["${SYS_STORE}/qdrant:/qdrant/storage"]
+    healthcheck: {test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"], interval: 2s, timeout: 5s, retries: 60}

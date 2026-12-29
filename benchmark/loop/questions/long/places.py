@@ -1,0 +1,17 @@
+"""How the marks on the condition sketches may be described, and what would be another mark or another place."""
+from loop.long.check import MARKS, PLACES
+
+RIVAL = {("LW-05", "one"): r"\b(?:two|double)\s+(?:blue\s+)?(?:bands?|stripes?|rings?|bars?)|\blower\b|\bbottom\b", ("LW-05", "two"): r"\b(?:one|single)\s+(?:blue\s+)?(?:band|stripe|ring|bar)\b|\bupper\b", ("LW-05", "tip"): r"\bhandle\b|\bgrip\b|\bmiddle\b", ("LW-05", "handle"): r"\btip\b|\bmiddle\b", ("LW-05", "middle"): r"\btip\b|\bhandle\b|\bgrip\b", ("LW-06", "pole"): r"\bmiddle\b|\bpoint\b|\btip\b|\bcenter\b", ("LW-06", "middle"): r"\bpole\b|\bpoint\b|\btip\b|\bhoist\b", ("LW-06", "point"): r"\bpole\b|\bmiddle\b|\bhoist\b|\bcenter\b",
+         ("LW-07", "front"): r"\b(?:middle|main|rear|aft|mizzen|back)\s*-?\s*mast|\bmizzen\b|\bstern\b", ("LW-07", "middle"): r"\b(?:front|fore|rear|aft|mizzen|back)\s*-?\s*mast|\bforemast\b|\bmizzen\b", ("LW-07", "rear"): r"\b(?:front|fore|middle|main)\s*-?\s*mast|\bforemast\b|\bmainmast\b", ("LW-01", "left"): r"\bright\b(?!\s+(?:side\s+)?up)|\btop\b|\bcrown\b", ("LW-01", "right"): r"\bleft\b|\btop\b|\bcrown\b", ("LW-01", "top"): r"\brim\b|\bleft\b|\bbottom\b",
+         ("LW-04", "roof"): r"\bdoor\b|\bfoot\b|\bbase\b|\bbottom\b", ("LW-04", "door"): r"\broof\b|\bfoot\b|\bbase\b|\btop\b|\bbottom\b", ("LW-04", "foot"): r"\broof\b|\bdoor\b|\btop\b"}
+OTHER = {"crack": r"\bdent(?:s|ed)?\b|\bstain\w*", "dent": r"\bcrack\w*|\bbroken\b|\bstain\w*", "stain": r"\bcrack\w*|\bbroken\b|\bdent(?:s|ed)?\b"}; SAY = {"crack": "a crack (also: broken, split)", "dent": "a dent", "stain": "a stain (also: spot, discolored)"}
+IN = {"one": "the blade with one band (the upper one)", "two": "the blade with two bands (the lower one)", "tip": "near the tip, at the broad end", "handle": "at the end of the handle", "middle": "in the middle", "pole": "at the pole", "point": "at the point", "front": "the front mast, next to the bow", "rear": "the rear mast", "left": "on the left of the rim", "right": "on the right of the rim", "top": "at the top, where it hangs", "roof": "on the roof", "door": "on the door or the glass in front", "foot": "on the foot"}
+
+
+SOUND = {"word": r"\b(?:is|are|was|were|still|quite|stays?)\s+(?:\w+\s+)?(?:all\s+right|right|fine|whole|intact|sound|good|okay|ok|undamaged|unharmed|unbroken)\b|\bno\s+(?:damage|crack|dent|stain|mark)\b|\bnothing\b|\b(?:another|other)\s+(?:sheet|sketch|thing|object|one)\b|\bbelongs?\s+to\b", "own": r"\b(?:broken|cracked|split|fractured|dented|bent|stained|damaged)\b", "strict": True}          # what is told of the sound part is no answer
+THINGS = {"LW-05": r"\b(?:blades?|oars?)\b", "LW-06": r"\bpennant\b", "LW-07": r"\bship\b", "LW-01": r"\bbell\b", "LW-04": r"\blantern\b"}
+
+
+def PLACE_RULES(n: str, mark: str, place) -> tuple[list[dict], str]:
+    where = place if isinstance(place, tuple) else (place,); parts = [{"right": PLACES[n, p], "rivals": [{"pattern": RIVAL[n, p], "name": None}], "what": "the place"} for p in where]; both = n in ("LW-05", "LW-01", "LW-04")
+    return ([{"right": MARKS[mark], "rivals": [{"pattern": OTHER[mark], "name": None}], "what": "the damage"}] if both else []) + parts, "Must say " + (f"what it is, {SAY[mark]}, and where: " if both else "where: ") + ", ".join(IN[p] if not (n == "LW-07" and p == "middle") else "the middle mast" for p in where) + ". Other words for the same place count; another place is wrong."

@@ -1,0 +1,39 @@
+# Hindsight as its makers ship it: the full API image with its embedded PostgreSQL and its local reranker. One container
+# per repetition, started and removed by bench/systems/hindsight.py. See systems/IMAGES.md.
+services:
+  api:
+    image: ghcr.io/vectorize-io/hindsight-api:1.4.1@sha256:1725126377c91ae634eb2cdac6056f9344402780e89bbbc1b05b9df11b2b70fc
+    container_name: ${SYS_PROJECT}-api
+    network_mode: bridge                                             # one network per run would use up the address ranges of Docker
+    ports: ["127.0.0.1:${SYS_PORT}:8888"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    shm_size: 1g
+    stop_grace_period: 75s
+    cpus: 8
+    environment:
+      HINDSIGHT_API_LLM_PROVIDER: openai
+      HINDSIGHT_API_LLM_BASE_URL: ${SYS_LLM_URL}
+      HINDSIGHT_API_LLM_API_KEY: ${SYS_LLM_KEY}
+      HINDSIGHT_API_LLM_MODEL: ${SYS_LLM_MODEL}
+      HINDSIGHT_API_EMBEDDINGS_PROVIDER: ${SYS_EMBED_PROVIDER}                      # local: bge-small in the container; openai: the lines below
+      HINDSIGHT_API_EMBEDDINGS_OPENAI_BASE_URL: ${SYS_EMBED_URL}
+      HINDSIGHT_API_EMBEDDINGS_OPENAI_API_KEY: ${SYS_EMBED_KEY}
+      HINDSIGHT_API_EMBEDDINGS_OPENAI_MODEL: ${SYS_EMBED_MODEL}
+      HINDSIGHT_API_EMBEDDINGS_QUERY_PREFIX: ${SYS_EMBED_QUERY}
+      HINDSIGHT_API_WORKER_ID: bench
+      HF_HUB_OFFLINE: "1"
+      OMP_NUM_THREADS: "8"                                           # as many as it has CPUs; its reranker would start one for each of the machine
+      TZ: UTC
+      LD_PRELOAD: /clock/simclock.so
+      SIMCLOCK_FILE: /clock/offset
+    volumes:
+      - ${SYS_CLOCK_LIB}:/clock/simclock.so:ro
+      - ${SYS_CLOCK}:/clock/offset:ro
+      - data:/home/hindsight/.pg0
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8888/health', timeout=4)"]
+      interval: 3s
+      timeout: 5s
+      retries: 100
+volumes:
+  data:

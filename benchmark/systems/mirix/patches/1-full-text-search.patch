@@ -1,0 +1,88 @@
+MIRIX 2.0 (naacl-2027-demo, 9077e4b; also applies to main at df4dacd): word search over events and facts
+
+Fault: the full-text queries for events and facts select a fixed list of columns. Since the merge of graph memory the data model
+also requires source_refs, for facts also prior_values (lists, never null). They are missing in the list, so every hit
+fails validation in to_pydantic(). The error is caught and logged at debug level, and what remains is a search for the whole
+query as one piece of text. A question finds no event and no fact.
+
+Why this is a repair: list_episodic_memory() and list_semantic_items() describe this search ("PostgreSQL native full-text
+search", all words first, then any word), and the other queries in the same two functions select these columns, with a
+comment that says what happens without them. The change adds the columns and reads them as JSON, as the queries already do with
+last_modify and embedding_config. Ranking, limits, conditions, prompts and the form of the results are not touched.
+
+diff --git a/mirix/services/episodic_memory_manager.py b/mirix/services/episodic_memory_manager.py
+index 64cea74..9acf330 100755
+--- a/mirix/services/episodic_memory_manager.py
++++ b/mirix/services/episodic_memory_manager.py
+@@ -1347,6 +1347,7 @@ class EpisodicMemoryManager:
+                     id, created_at, occurred_at, actor, event_type,
+                     summary, details, summary_embedding, details_embedding,
+                     embedding_config, organization_id, last_modify, user_id,
++                    source_refs,
+                     {rank_sql} as rank_score
+                 FROM episodic_memory
+                 WHERE {where_clause}
+@@ -1367,7 +1368,7 @@ class EpisodicMemoryManager:
+                     data.pop("rank_score", None)
+ 
+                     # Parse JSON fields that are returned as strings from raw SQL
+-                    json_fields = ["last_modify", "embedding_config"]
++                    json_fields = ["last_modify", "embedding_config", "source_refs"]
+                     for field in json_fields:
+                         if field in data and isinstance(data[field], str):
+                             try:
+@@ -1400,6 +1401,7 @@ class EpisodicMemoryManager:
+                     id, created_at, occurred_at, actor, event_type,
+                     summary, details, summary_embedding, details_embedding,
+                     embedding_config, organization_id, last_modify, user_id,
++                    source_refs,
+                     {rank_sql} as rank_score
+                 FROM episodic_memory
+                 WHERE {where_clause}
+@@ -1417,7 +1419,7 @@ class EpisodicMemoryManager:
+                 data.pop("rank_score", None)
+ 
+                 # Parse JSON fields that are returned as strings from raw SQL
+-                json_fields = ["last_modify", "embedding_config"]
++                json_fields = ["last_modify", "embedding_config", "source_refs"]
+                 for field in json_fields:
+                     if field in data and isinstance(data[field], str):
+                         try:
+diff --git a/mirix/services/semantic_memory_manager.py b/mirix/services/semantic_memory_manager.py
+index 01bb31b..72372df 100755
+--- a/mirix/services/semantic_memory_manager.py
++++ b/mirix/services/semantic_memory_manager.py
+@@ -330,6 +330,7 @@ class SemanticMemoryManager:
+                     id, created_at, name, summary, details, source,
+                     name_embedding, summary_embedding, details_embedding, embedding_config,
+                     organization_id, last_modify, user_id,
++                    source_refs, prior_values,
+                     {rank_sql} as rank_score
+                 FROM semantic_memory
+                 WHERE {where_clause}
+@@ -350,7 +351,7 @@ class SemanticMemoryManager:
+                     data.pop("rank_score", None)
+ 
+                     # Parse JSON fields that are returned as strings from raw SQL
+-                    json_fields = ["last_modify", "embedding_config"]
++                    json_fields = ["last_modify", "embedding_config", "source_refs", "prior_values"]
+                     for field in json_fields:
+                         if field in data and isinstance(data[field], str):
+                             try:
+@@ -387,6 +388,7 @@ class SemanticMemoryManager:
+                     id, created_at, name, summary, details, source,
+                     name_embedding, summary_embedding, details_embedding, embedding_config,
+                     organization_id, last_modify, user_id,
++                    source_refs, prior_values,
+                     {rank_sql} as rank_score
+                 FROM semantic_memory
+                 WHERE {where_clause}
+@@ -404,7 +406,7 @@ class SemanticMemoryManager:
+                 data.pop("rank_score", None)
+ 
+                 # Parse JSON fields that are returned as strings from raw SQL
+-                json_fields = ["last_modify", "embedding_config"]
++                json_fields = ["last_modify", "embedding_config", "source_refs", "prior_values"]
+                 for field in json_fields:
+                     if field in data and isinstance(data[field], str):
+                         try:

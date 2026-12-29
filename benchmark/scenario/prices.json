@@ -1,0 +1,14 @@
+{
+ "about": "US dollars per million tokens, standard rates, read on 2026-12-22. \"long\": the rates for the whole request if it has more input tokens than \"over\" (read on 2026-12-23). Image tokens are part of the prompt tokens and are charged as input. Calls to a model that is not listed here are refused, because the spend limit could not be kept.",
+ "sources": ["https://developers.openai.com/api/docs/models/gpt-6-luna", "https://developers.openai.com/api/docs/models/gpt-6.1-terra", "https://developers.openai.com/api/docs/models/gpt-6.1-sol (read on 2026-12-23)", "https://aistudio.google.com/docs/pricing (output includes thinking)"],
+ "image_tokens_estimate": {"tokens": 1200, "how": "1280 x 800 is 40 x 25 patches of 32 px, times 1.2. The formula is documented for gpt-6-astra, not for the two models used here, so the first real run has to confirm it. Only used to estimate before a call; the ledger records what the gateway reports."},
+ "models": {
+  "gpt-6-luna": {"vendor": "OpenAI", "input": 0.10, "cached": 0.01, "output": 0.50},
+  "gpt-6.1-terra": {"vendor": "OpenAI", "input": 1.00, "cached": 0.05, "output": 5.00, "long": {"over": 272000, "input": 2.00, "cached": 0.10, "output": 7.50}},
+  "gpt-6.1-sol": {"vendor": "OpenAI", "input": 2.00, "cached": 0.10, "output": 10.00, "long": {"over": 272000, "input": 4.00, "cached": 0.20, "output": 15.00}},
+  "gemini-3.8-flash": {"vendor": "Google", "input": 0.75, "cached": 0.075, "output": 3.75, "until": "2026-12-31", "then": {"vendor": "Google", "input": 1.50, "cached": 0.15, "output": 7.50}},
+  "gemini-4-hydrogen": {"vendor": "Google", "input": 1.50, "cached": 0.075, "output": 7.50},
+  "gemini-4-neon": {"vendor": "Google", "input": 3.00, "cached": 0.15, "output": 15.00},
+  "Qwen/Qwen3-Embedding-0.6B": {"vendor": "local", "input": 0, "cached": 0, "output": 0, "local": true}
+ }
+}

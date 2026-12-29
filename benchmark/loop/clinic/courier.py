@@ -1,0 +1,7 @@
+"""The Ollerfen Post: six short pieces, written by hand. No job needs them."""
+NEWS = [("The town clock takes a holiday", "Since Sunday it is ten to four in Ollerfen. The clockmaker has gone to the mountains with the crank, and nobody has another one.|The baker opens by the smell now, he says, and has not been late yet."),
+        ("A hen in the reading room", "She walked in behind a professor, went up to the second floor and sat down among the maps. The library let her stay until closing time.|She has left an egg between Norway and Finland."),
+        ("Choir loses its high note", "It was there on Friday, says the conductor, and on Saturday it was gone. The soprano who had it has married and moved inland.|Whoever can reach it is asked to come on Tuesday, with or without shoes."),
+        ("The bridge gets a second coat", "Green, as before. For eleven years the town had discussed blue. In the end the paint shop decided it, because it had ordered green.|Please do not lean on the rail before Thursday."),
+        ("Man finds his own bicycle", "It had been stolen in 1998 and stood in front of the post office last week, with a new bell. He rode it home. The bell he sent back by mail.|The police close the file and are glad."),
+        ("Fewer owls than last year", "Four people sat in the churchyard for three nights and counted. They heard nine owls and saw one, and that one saw them first.|Next year they want to bring more soup.")]

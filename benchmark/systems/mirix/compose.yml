@@ -1,0 +1,75 @@
+# The services and versions of the docker-compose.yml of MIRIX, with the switches of our patches (README.md).
+# Changed: names, no fixed ports, passwords, a network and a volume of its own for each repetition, the simulated clock, at most
+# 8 CPUs in all, and no dashboard (a web page).
+x-clock: &clock
+  LD_PRELOAD: /clock/simclock.so
+  SIMCLOCK_FILE: /clock/offset
+  TZ: UTC
+services:
+  db:
+    image: ankane/pgvector:v0.5.1@sha256:d3a9d8ac27bb7e05e333ef25b634d2625adaa85336ab729954b9e94859bf6fa7
+    container_name: ${SYS_PROJECT}-db
+    cpus: 2
+    environment:
+      <<: *clock
+      POSTGRES_USER: mirix
+      POSTGRES_PASSWORD: ${SYS_SECRET}
+      POSTGRES_DB: mirix
+    volumes:
+      - db:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ${SYS_CLOCK_LIB}:/clock/simclock.so:ro
+      - ${SYS_CLOCK}:/clock/offset:ro
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U mirix -d mirix"], interval: 2s, timeout: 5s, retries: 60}
+  redis:
+    image: redis/redis-stack-server@sha256:798ab84d9f266936b034ab11c4d04a2b8e4b441884c5aa7d17ac951eefdf742a
+    container_name: ${SYS_PROJECT}-redis
+    cpus: 1
+    environment:
+      <<: *clock
+      REDIS_ARGS: --requirepass ${SYS_SECRET} --protected-mode yes --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    volumes:
+      - ${SYS_CLOCK_LIB}:/clock/simclock.so:ro
+      - ${SYS_CLOCK}:/clock/offset:ro
+    healthcheck: {test: ["CMD", "redis-cli", "ping"], interval: 2s, timeout: 5s, retries: 60}
+  api:
+    image: ${SYS_IMAGE}
+    container_name: ${SYS_PROJECT}-api
+    cpus: 5
+    depends_on: {db: {condition: service_healthy}, redis: {condition: service_healthy}}
+    ports: ["127.0.0.1:${SYS_PORT}:8531"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      <<: *clock
+      MIRIX_PG_HOST: db
+      MIRIX_PG_PORT: 5432
+      MIRIX_PG_USER: mirix
+      MIRIX_PG_PASSWORD: ${SYS_SECRET}
+      MIRIX_PG_DB: mirix
+      MIRIX_REDIS_ENABLED: "true"
+      MIRIX_REDIS_HOST: redis
+      MIRIX_REDIS_PORT: 6379
+      MIRIX_REDIS_PASSWORD: ${SYS_SECRET}
+      MIRIX_DIR: /app/data
+      MIRIX_IMAGES_DIR: /app/data/images
+      MIRIX_LOG_LEVEL: ${SYS_LOG_LEVEL:-INFO}
+      MIRIX_LOG_TO_CONSOLE: "true"
+      MIRIX_JWT_SECRET_KEY: ${SYS_SECRET}
+      MIRIX_JWT_EXPIRATION_HOURS: 24
+      MIRIX_RETRIEVAL_VAULT_VALUES: ${SYS_VAULT_VALUES:-true}
+      MIRIX_RETRIEVAL_ONE_RANK: ${SYS_ONE_RANK:-true}
+      MIRIX_WRITE_ONLY_NEW_LINES: ${SYS_ONLY_NEW_LINES:-true}
+      MIRIX_WRITE_EVENTS_ONLY_ADDED: ${SYS_EVENTS_ONLY_ADDED:-true}
+      MIRIX_WRITE_FORMER_VALUES: ${SYS_FORMER_VALUES:-true}
+      OPENBLAS_NUM_THREADS: 1                    # the same order of near ties every time
+    volumes:
+      - ${SYS_CLOCK_LIB}:/clock/simclock.so:ro
+      - ${SYS_CLOCK}:/clock/offset:ro
+    healthcheck: {test: ["CMD", "curl", "-f", "http://localhost:8531/health"], interval: 3s, timeout: 10s, retries: 60}
+volumes:
+  db:
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${SYS_SUBNET}

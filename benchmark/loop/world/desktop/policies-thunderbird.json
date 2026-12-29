@@ -1,0 +1,1 @@
+{"policies": {"DisableTelemetry": true, "DisableAppUpdate": true, "DNSOverHTTPS": {"Enabled": false}, "OfferToSaveLogins": true}}

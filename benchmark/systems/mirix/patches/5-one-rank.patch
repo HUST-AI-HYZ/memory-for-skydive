@@ -1,0 +1,274 @@
+diff --git a/mirix/server/rest_api.py b/mirix/server/rest_api.py
+index f399995..f0746b0 100644
+--- a/mirix/server/rest_api.py
++++ b/mirix/server/rest_api.py
+@@ -4027,6 +4027,27 @@ async def retrieve_memory_with_conversation(
+             "errors": {},
+         }
+ 
++    if settings.retrieval_one_rank and set(memory_types) != {"core"}:
++        # One list over all types, searched with the question itself: no topic
++        # extraction, no list per type. Core memory alone is answered as before.
++        from mirix.services.one_rank import retrieve_ranked
++
++        ranked = await retrieve_ranked(
++            fallback_query_text(parsed),
++            user_id=user.id,
++            scopes=client.read_scopes,
++            filter_tags=filter_tags,
++            memory_types=memory_types,
++            embedding_config=agent_state.embedding_config,
++        )
++        return {
++            "success": True,
++            "retrieval_id": None,
++            "extraction_status": EXTRACTION_STATUS_SKIPPED,
++            "memories": {"ranked": {"total_count": len(ranked), "items": ranked}},
++            "errors": {},
++        }
++
+     recorder = RetryEventRecorder()
+     chunk_counter = EmbeddingChunkCounter()
+     trace: Dict[str, Any] = {}
+diff --git a/mirix/services/one_rank.py b/mirix/services/one_rank.py
+new file mode 100644
+index 0000000..96edb17
+--- /dev/null
++++ b/mirix/services/one_rank.py
+@@ -0,0 +1,223 @@
++"""One ranked list over all memory types.
++
++A conversation retrieval returns one list per memory type and says nothing
++about their order, so a caller with little room does not know what to leave
++out. Here all records of a user stand in one order for a question:
++
++1. **Words** — Okapi BM25 (k1 = 1.2, b = 0.75) over the text of every record.
++2. **Meaning** — cosine of the embeddings of the question and of that text.
++3. **Fusion** — reciprocal rank, ``1 / (k + rank)`` summed with k = 60, as in
++   the skill retrieval (:mod:`mirix.services.skill_retrieval`).
++
++4. **Passages** — a long record is searched and shown in pieces of about 400
++   characters, each with the title of the record, so that one long record does
++   not take the room of ten short ones. A passage whose words almost all stand
++   in one before it is left out.
++
++Nothing is written. The embeddings of the texts are computed at the first
++retrieval that needs them and kept in memory while the server runs.
++"""
++
++from __future__ import annotations
++
++import asyncio
++import math
++import re
++from collections import Counter
++from datetime import datetime, timezone
++from typing import Any, Dict, List, Optional, Sequence, Tuple
++
++import numpy as np
++from sqlalchemy import select
++
++from mirix.settings import settings
++
++K1, B, K = 1.2, 0.75, 60
++MAX_ITEMS = 150
++PASSAGE_CHARS = 400
++REPEAT = 0.9  # so much of its words already stands in one passage before it: a repeat
++LOOKED_AT = 400  # so many of the best passages are looked at for repeats
++EMBEDDINGS_AT_ONCE = 8
++STOP_WORDS = frozenset(
++    "a an and are as at be been but by can could did do does for from had has have he her his how i if in into is it its"
++    " me my not of on or our she so than that the their them then there these they this to up us was we were what when"
++    " where which who whom whose why will with would you your".split()
++)
++_VECTORS: Dict[Tuple[str, str], np.ndarray] = {}
++
++
++def words(text: str) -> List[str]:
++    """Lower case; a name like plan_01.txt also counts as its parts; a simple plural is the same word."""
++    out: List[str] = []
++    for word in re.findall(r"[^\W_]+(?:[._'’@:/-][^\W_]+|_[^\W_]+)*", text.lower()):
++        parts = re.split(r"[._'’@:/-]", word)
++        out += [word, *parts] if len(parts) > 1 else [word]
++    return [
++        w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w
++        for w in out
++        if w not in STOP_WORDS and (len(w) > 1 or w.isdigit())
++    ]
++
++
++def bm25(question: str, docs: Sequence[Sequence[str]]) -> List[float]:
++    counts = [Counter(doc) for doc in docs]
++    mean = sum(map(len, docs)) / len(docs) if docs else 1
++    df = Counter(word for count in counts for word in count)
++    asked = [w for w in dict.fromkeys(words(question)) if w in df]
++    idf = {w: math.log(1 + (len(docs) - df[w] + 0.5) / (df[w] + 0.5)) for w in asked}
++    return [
++        sum(
++            idf[w] * count[w] * (K1 + 1) / (count[w] + K1 * (1 - B + B * len(doc) / mean))
++            for w in asked
++            if w in count
++        )
++        for doc, count in zip(docs, counts)
++    ]
++
++
++def rank(question: str, vector: Optional[np.ndarray], vectors: Optional[np.ndarray], docs: Sequence[Sequence[str]]) -> List[Tuple[int, float]]:
++    """(index, score) of the records that either list has found, the best first."""
++    lanes = [bm25(question, docs)]
++    if vector is not None and vectors is not None:
++        norms = np.linalg.norm(vectors, axis=1) * np.linalg.norm(vector) + 1e-9
++        lanes.append([float(s) for s in vectors @ vector / norms])
++    scores = [0.0] * len(docs)
++    for lane in lanes:
++        found = sorted((i for i, s in enumerate(lane) if s > 0), key=lambda i: (-lane[i], i))
++        for place, i in enumerate(found, 1):
++            scores[i] += 1 / (K + place)
++    return sorted(((i, s) for i, s in enumerate(scores) if s > 0), key=lambda x: (-x[1], x[0]))
++
++
++def passages(text: str) -> List[str]:
++    """Pieces of at most about PASSAGE_CHARS characters, cut at the end of a line or a sentence, never inside a line of a table."""
++    parts: List[str] = []
++    for line in text.split("\n"):
++        if line.strip():
++            long = len(line) > PASSAGE_CHARS
++            parts += re.split(r"(?<=[.!?;”\"])\s+(?=[\w“\"(])", line.strip()) if long else [line.strip()]
++    out: List[str] = []
++    for part in parts:
++        if out and len(out[-1]) + len(part) + 1 <= PASSAGE_CHARS:
++            out[-1] += "\n" + part
++        else:
++            out.append(part)
++    return out
++
++
++def without_repeats(ranked: Sequence[Tuple[int, float]], docs: Sequence[Sequence[str]]) -> List[Tuple[int, float]]:
++    seen: List[set] = []
++    out: List[Tuple[int, float]] = []
++    for i, score in ranked:
++        own = set(docs[i])
++        if own and any(len(own & other) >= REPEAT * len(own) for other in seen):
++            continue
++        seen.append(own)
++        out.append((i, score))
++    return out
++
++
++def _record_types() -> Dict[str, Tuple[Any, Tuple[str, ...]]]:
++    """Memory type -> its table and the columns that make the text of a record, the first one being its title."""
++    from mirix.orm.block import Block
++    from mirix.orm.episodic_memory import EpisodicEvent
++    from mirix.orm.knowledge_vault import KnowledgeVaultItem
++    from mirix.orm.procedural_memory import ProceduralMemoryItem
++    from mirix.orm.resource_memory import ResourceMemoryItem
++    from mirix.orm.semantic_memory import SemanticMemoryItem
++
++    return {
++        "episodic": (EpisodicEvent, ("summary", "details")),
++        "semantic": (SemanticMemoryItem, ("name", "summary", "details")),
++        "resource": (ResourceMemoryItem, ("title", "summary", "content")),
++        "core": (Block, ("label", "value")),
++        "procedural": (ProceduralMemoryItem, ("name", "description", "instructions")),
++        "knowledge_vault": (KnowledgeVaultItem, ("caption", "secret_value", "entry_type", "sensitivity")),
++    }
++
++
++def _texts(memory_type: str, row: Any, columns: Sequence[str]) -> List[str]:
++    """The texts under which a record is searched and shown."""
++    from mirix.services.vault_values import with_value
++
++    if memory_type == "knowledge_vault":
++        return [
++            with_value(row.caption, row.secret_value, row.entry_type, row.sensitivity)
++            if settings.retrieval_vault_values
++            else row.caption
++        ]
++    if memory_type == "core" and (not (row.value or "").strip() or row.label == "persona"):
++        return []
++    body = "\n".join(value for value in (getattr(row, c) for c in columns) if value)
++    title, _, rest = body.partition("\n")
++    return [f"{title}\n{passage}" for passage in passages(rest)]
++
++
++def _iso(moment: datetime) -> str:
++    if moment.tzinfo is not None:
++        moment = moment.astimezone(timezone.utc)
++    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
++
++
++async def _load(user_id: str, scopes: Optional[List[str]], filter_tags: Optional[dict], memory_types: Sequence[str]) -> List[dict]:
++    from mirix.database.filter_tags_query import apply_memory_filters
++    from mirix.server.server import db_context
++
++    records: List[dict] = []
++    async with db_context() as session:
++        for memory_type, (model, columns) in _record_types().items():
++            if memory_type not in memory_types:
++                continue
++            times = [model.created_at, model.updated_at, *([model.occurred_at] if memory_type == "episodic" else [])]
++            query = select(model.id, *times, *(getattr(model, c) for c in columns)).where(model.user_id == user_id)
++            query = apply_memory_filters(query, model, filter_tags, scopes=scopes).order_by(model.created_at, model.id)
++            for row in (await session.execute(query)).all():
++                moment = row.occurred_at if memory_type == "episodic" else row.updated_at or row.created_at
++                for text in _texts(memory_type, row, columns):
++                    records.append({"id": row.id, "memory_type": memory_type, "timestamp": _iso(moment), "text": text})
++    return records
++
++
++async def _embed(texts: Sequence[str], embedding_config: Any) -> Optional[np.ndarray]:
++    """One row per text; None when embeddings are off."""
++    from mirix.constants import BUILD_EMBEDDINGS_FOR_MEMORY
++    from mirix.embeddings import embedding_model
++
++    if not BUILD_EMBEDDINGS_FOR_MEMORY or not texts:
++        return None
++    name, dim = embedding_config.embedding_model, embedding_config.embedding_dim
++    model, gate = await embedding_model(embedding_config), asyncio.Semaphore(EMBEDDINGS_AT_ONCE)
++
++    async def one(text: str) -> None:
++        async with gate:
++            vector = (await model.get_text_embedding(text))[:dim]
++            _VECTORS[name, text] = np.round(np.asarray(vector), 5).astype(np.float32)  # noise in the last digits changes no order
++
++    await asyncio.gather(*(one(t) for t in dict.fromkeys(texts) if (name, t) not in _VECTORS))
++    return np.stack([_VECTORS[name, t] for t in texts])
++
++
++async def retrieve_ranked(
++    question: str,
++    *,
++    user_id: str,
++    scopes: Optional[List[str]],
++    filter_tags: Optional[dict],
++    memory_types: Sequence[str],
++    embedding_config: Any,
++) -> List[dict]:
++    """The records of ``memory_types`` for ``question``, the best first, at most ``MAX_ITEMS``."""
++    records = await _load(user_id, scopes, filter_tags, memory_types)
++    texts = [record["text"] for record in records]
++    if not texts or not question.strip():
++        return []
++    vectors = await _embed(texts, embedding_config)
++    vector = await _embed([question], embedding_config)
++
++    def order() -> List[Tuple[int, float]]:
++        docs = [words(text) for text in texts]
++        ranked = rank(question, None if vector is None else vector[0], vectors, docs)
++        return without_repeats(ranked[:LOOKED_AT], docs)
++
++    ranked = await asyncio.to_thread(order)
++    return [{**records[i], "retrieval_scores": {"rrf": round(score, 5)}} for i, score in ranked[:MAX_ITEMS]]
+diff --git a/mirix/settings.py b/mirix/settings.py
+index 48d7c9f..1b9bfcc 100755
+--- a/mirix/settings.py
++++ b/mirix/settings.py
+@@ -268,6 +268,8 @@ class Settings(BaseSettings):
+     # Tuned retrieval, each on its own switch; all off is the retrieval of the release.
+     # Search results show the value of a knowledge vault entry, unless it is a secret.
+     retrieval_vault_values: bool = Field(False, env="MIRIX_RETRIEVAL_VAULT_VALUES")
++    # One ranked list over all memory types, by words and embeddings of the question itself, long records in passages.
++    retrieval_one_rank: bool = Field(False, env="MIRIX_RETRIEVAL_ONE_RANK")
+ 
+     # Graph memory: LightRAG-style dual-level retrieval over Neo4j.
+     # When enabled, episodic/semantic candidate generation starts in Neo4j;

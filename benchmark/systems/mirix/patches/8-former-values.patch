@@ -1,0 +1,284 @@
+diff --git a/mirix/agent/agent.py b/mirix/agent/agent.py
+index c4343a8..e9c684f 100644
+--- a/mirix/agent/agent.py
++++ b/mirix/agent/agent.py
+@@ -2499,6 +2499,8 @@ class Agent(BaseAgent):
+                 for idx, semantic_memory_item in enumerate(current_semantic_memory):
+                     if is_owning_agent:
+                         semantic_memory += f"[Semantic Memory ID: {semantic_memory_item.id}] Name: {semantic_memory_item.name}; Summary: {semantic_memory_item.summary}\n"
++                        if settings.write_former_values:  # it rewrites them; the former values are the work of the program
++                            semantic_memory += f"    Details: {semantic_memory_item.details}\n"
+                     else:
+                         semantic_memory += (
+                             f"[{idx}] Name: {semantic_memory_item.name}; Summary: {semantic_memory_item.summary}\n"
+diff --git a/mirix/functions/function_sets/memory_tools.py b/mirix/functions/function_sets/memory_tools.py
+index 7f781ce..1d1fccb 100644
+--- a/mirix/functions/function_sets/memory_tools.py
++++ b/mirix/functions/function_sets/memory_tools.py
+@@ -2334,6 +2334,13 @@ async def semantic_memory_update(
+     Returns:
+         Optional[str]: None is always returned as this function does not produce a response.
+     """
++    from mirix.settings import settings
++
++    if settings.write_former_values:
++        from mirix.services.former_values import replace_items
++
++        return await replace_items(self, old_semantic_item_ids, new_items)
++
+     agent_id = (
+         self.agent_state.parent_id
+         if self.agent_state.parent_id is not None
+@@ -2352,8 +2359,6 @@ async def semantic_memory_update(
+     # rows, so nothing could notice a lossy rewrite.
+     # Graph pipeline only (settings.graph_pipeline): outside it the old rows are
+     # not read here, so a stale id is skipped by the delete below as before.
+-    from mirix.settings import settings
+-
+     if settings.graph_pipeline:
+         old_texts = []
+         for old_id in old_semantic_item_ids:
+diff --git a/mirix/prompts/system/tuned/semantic_memory_agent.txt b/mirix/prompts/system/tuned/semantic_memory_agent.txt
+new file mode 100644
+index 0000000..498f545
+--- /dev/null
++++ b/mirix/prompts/system/tuned/semantic_memory_agent.txt
+@@ -0,0 +1,5 @@
++
++**Former values are kept** (this adds to "Choose Action" above):
++- When something has changed (a date was moved, a sum corrected, a person replaced), use `semantic_memory_update` with the id of the item and write the item as it is now, plainly and complete, under the same name. The program keeps what the item said before, with the time of the change. Do not repeat the old value yourself and do not hedge between the two.
++- An item is replaced only by one about the same thing. Something else with its own name is a new item, and what another source says differently is a new item, too.
++- The system prompt shows the details of each item.
+diff --git a/mirix/prompts/tuned.py b/mirix/prompts/tuned.py
+index e87e007..5a19c7c 100644
+--- a/mirix/prompts/tuned.py
++++ b/mirix/prompts/tuned.py
+@@ -7,7 +7,10 @@ from mirix.settings import settings
+ 
+ 
+ def add_tuned_paragraphs(prompts: Dict[str, str]) -> None:
+-    switches = {"episodic_memory_agent": settings.write_events_only_added}
++    switches = {
++        "episodic_memory_agent": settings.write_events_only_added,
++        "semantic_memory_agent": settings.write_former_values,
++    }
+     for agent_name, on in switches.items():
+         if on:
+             path = Path(__file__).parent / "system" / "tuned" / f"{agent_name}.txt"
+diff --git a/mirix/server/rest_api.py b/mirix/server/rest_api.py
+index f0746b0..d5fe746 100644
+--- a/mirix/server/rest_api.py
++++ b/mirix/server/rest_api.py
+@@ -3418,6 +3418,8 @@ async def retrieve_memories_by_keywords(
+     # Get semantic memories
+     if "semantic" in wanted and not graph_serves_flat:
+         try:
++            from mirix.services.former_values import with_former
++
+             semantic_manager = server.semantic_memory_manager
+ 
+             semantic_items = await semantic_manager.list_semantic_items(
+@@ -3442,7 +3444,7 @@ async def retrieve_memories_by_keywords(
+                         "id": item.id,
+                         "name": item.name,
+                         "summary": item.summary,
+-                        "details": item.details,
++                        "details": with_former(item.details, item.prior_values),
+                         "retrieval_scores": None,
+                     }
+                     for item in semantic_items
+diff --git a/mirix/services/former_values.py b/mirix/services/former_values.py
+new file mode 100644
+index 0000000..cb2928e
+--- /dev/null
++++ b/mirix/services/former_values.py
+@@ -0,0 +1,93 @@
++"""A changed semantic item keeps what it said before.
++
++``semantic_memory_update`` deletes the old items and inserts the new ones, so
++whatever the new text does not repeat is lost. Here the old text goes into
++``prior_values`` of the item that takes its place, with the time of the change,
++and is found by the search under the same name. Two things are decided by the
++program and not by the model:
++
++* An item is replaced only by one about the same thing: half of the words of
++  both names have to be the same. If in doubt both stay, and nothing is deleted.
++* Kept is what the new text no longer says: each sentence with a number, a date
++  or a name that is missing there (as in ``merge_coverage``), or with more than
++  a tenth of its words missing.
++"""
++
++from __future__ import annotations
++
++import re
++from datetime import datetime, timezone
++from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
++
++from mirix.services.merge_coverage import coverage_gaps
++from mirix.services.new_lines import KNOWN
++from mirix.services.one_rank import words
++from mirix.settings import settings
++
++if TYPE_CHECKING:
++    from mirix.agent import Agent
++
++ALIKE = 0.5
++
++
++def alike(name: str, other: str) -> float:
++    a, b = set(words(name)), set(words(other))
++    return len(a & b) / len(a | b) if a | b else 0.0
++
++
++def no_longer_said(old_text: str, new_text: str) -> str:
++    sentences = [s.strip() for line in old_text.split("\n") for s in re.split(r"(?<=[.!?;])\s+", line) if s.strip()]
++    said = set(words(new_text))
++    return " ".join(s for s in sentences if coverage_gaps([s], new_text) or len(said & set(words(s))) < KNOWN * len(set(words(s))))
++
++
++def former(prior_values: Optional[List[Dict[str, Any]]]) -> List[Tuple[str, str]]:
++    """("Earlier text, until <time>: ", what it said) for each former value, the latest first; nothing when they are not kept."""
++    kept = reversed(prior_values or []) if settings.write_former_values else []
++    return [(f"Earlier text, until {p['moved_at'][:16].replace('T', ' ')}: ", p["value"]) for p in kept]
++
++
++def with_former(text: str, prior_values: Optional[List[Dict[str, Any]]]) -> str:
++    return "\n".join([text, *(when + value for when, value in former(prior_values))])
++
++
++async def replace_items(agent: "Agent", old_ids: List[str], new_items: List[dict]) -> str:
++    """The work of ``semantic_memory_update`` when former values are kept."""
++    manager, now = agent.semantic_memory_manager, datetime.now(timezone.utc).isoformat()
++    old_items = [await manager.get_semantic_item_by_id(i, user=agent.user, timezone_str="UTC") for i in old_ids]
++    prior: List[List[Dict[str, Any]]] = [[] for _ in new_items]
++    replaced = []
++    for old in old_items:
++        fits = [alike(old.name, new["name"]) for new in new_items]
++        if not fits or max(fits) < ALIKE:
++            continue
++        place = fits.index(max(fits))
++        new = new_items[place]
++        value = no_longer_said(f"{old.summary}\n{old.details}", f"{new['name']}\n{new['summary']}\n{new['details']}")
++        entry = {"value": value, "source_refs": list(old.source_refs or []), "status": "superseded", "moved_at": now}
++        prior[place] += [*(old.prior_values or []), *([entry] if value else [])]
++        replaced.append(old.id)
++    created = []
++    for new, values in zip(new_items, prior):
++        item = await manager.insert_semantic_item(
++            agent_state=agent.agent_state,
++            agent_id=agent.agent_state.parent_id or agent.agent_state.id,
++            name=new["name"],
++            summary=new["summary"],
++            details=new["details"],
++            source=new.get("source") or "",
++            actor=agent.actor,
++            organization_id=agent.actor.organization_id,
++            filter_tags=getattr(agent, "filter_tags", None) or None,
++            use_cache=getattr(agent, "use_cache", True),
++            user_id=getattr(agent, "user_id", None),
++            prior_values=sorted(values, key=lambda p: p["moved_at"]),
++        )
++        created.append(item.id)
++    for old_id in replaced:
++        await manager.delete_semantic_item_by_id(semantic_memory_id=old_id, actor=agent.actor)
++    kept = [i for i in old_ids if i not in replaced]
++    return (
++        f"Replaced, with their former values kept: {replaced}. New semantic memory items: {created}."
++        + (f" Not replaced, because no new item is about the same thing: {kept}." if kept else "")
++    )
+diff --git a/mirix/services/one_rank.py b/mirix/services/one_rank.py
+index 96edb17..b87a2e9 100644
+--- a/mirix/services/one_rank.py
++++ b/mirix/services/one_rank.py
+@@ -105,14 +105,15 @@ def passages(text: str) -> List[str]:
+     return out
+ 
+ 
+-def without_repeats(ranked: Sequence[Tuple[int, float]], docs: Sequence[Sequence[str]]) -> List[Tuple[int, float]]:
++def without_repeats(ranked: Sequence[Tuple[int, float]], docs: Sequence[Sequence[str]], old: Sequence[bool]) -> List[Tuple[int, float]]:
+     seen: List[set] = []
+     out: List[Tuple[int, float]] = []
+     for i, score in ranked:
+         own = set(docs[i])
+-        if own and any(len(own & other) >= REPEAT * len(own) for other in seen):
+-            continue
+-        seen.append(own)
++        if not old[i]:  # a former value may differ from the present one in a single figure: it hides nothing and is not hidden
++            if own and any(len(own & other) >= REPEAT * len(own) for other in seen):
++                continue
++            seen.append(own)
+         out.append((i, score))
+     return out
+ 
+@@ -128,7 +129,7 @@ def _record_types() -> Dict[str, Tuple[Any, Tuple[str, ...]]]:
+ 
+     return {
+         "episodic": (EpisodicEvent, ("summary", "details")),
+-        "semantic": (SemanticMemoryItem, ("name", "summary", "details")),
++        "semantic": (SemanticMemoryItem, ("name", "summary", "details", "prior_values")),
+         "resource": (ResourceMemoryItem, ("title", "summary", "content")),
+         "core": (Block, ("label", "value")),
+         "procedural": (ProceduralMemoryItem, ("name", "description", "instructions")),
+@@ -138,6 +139,7 @@ def _record_types() -> Dict[str, Tuple[Any, Tuple[str, ...]]]:
+ 
+ def _texts(memory_type: str, row: Any, columns: Sequence[str]) -> List[str]:
+     """The texts under which a record is searched and shown."""
++    from mirix.services.former_values import former
+     from mirix.services.vault_values import with_value
+ 
+     if memory_type == "knowledge_vault":
+@@ -148,9 +150,10 @@ def _texts(memory_type: str, row: Any, columns: Sequence[str]) -> List[str]:
+         ]
+     if memory_type == "core" and (not (row.value or "").strip() or row.label == "persona"):
+         return []
+-    body = "\n".join(value for value in (getattr(row, c) for c in columns) if value)
++    body = "\n".join(value for value in (getattr(row, c) for c in columns if c != "prior_values") if value)
+     title, _, rest = body.partition("\n")
+-    return [f"{title}\n{passage}" for passage in passages(rest)]
++    old = [(when, p) for when, value in former(row.prior_values) for p in passages(value)] if memory_type == "semantic" else []
++    return [f"{title}\n{passage}" for passage in passages(rest)] + [f"{title}\n{when}{p}" for when, p in old]
+ 
+ 
+ def _iso(moment: datetime) -> str:
+@@ -217,7 +220,7 @@ async def retrieve_ranked(
+     def order() -> List[Tuple[int, float]]:
+         docs = [words(text) for text in texts]
+         ranked = rank(question, None if vector is None else vector[0], vectors, docs)
+-        return without_repeats(ranked[:LOOKED_AT], docs)
++        return without_repeats(ranked[:LOOKED_AT], docs, ["\nEarlier text, until " in text for text in texts])
+ 
+     ranked = await asyncio.to_thread(order)
+     return [{**records[i], "retrieval_scores": {"rrf": round(score, 5)}} for i, score in ranked[:MAX_ITEMS]]
+diff --git a/mirix/services/semantic_memory_manager.py b/mirix/services/semantic_memory_manager.py
+index 72372df..76bea49 100755
+--- a/mirix/services/semantic_memory_manager.py
++++ b/mirix/services/semantic_memory_manager.py
+@@ -1077,6 +1077,7 @@ class SemanticMemoryManager:
+         use_cache: bool = True,
+         client_id: Optional[str] = None,
+         user_id: Optional[str] = None,
++        prior_values: Optional[list] = None,
+     ) -> PydanticSemanticMemoryItem:
+         """
+         Create a new semantic memory entry using provided parameters.
+@@ -1153,6 +1154,7 @@ class SemanticMemoryManager:
+                     summary_embedding=summary_embedding,
+                     embedding_config=embedding_config,
+                     filter_tags=filter_tags,
++                    prior_values=prior_values or [],
+                 ),
+                 actor=actor,
+                 use_cache=use_cache,
+diff --git a/mirix/settings.py b/mirix/settings.py
+index 744261d..8d62735 100755
+--- a/mirix/settings.py
++++ b/mirix/settings.py
+@@ -276,6 +276,8 @@ class Settings(BaseSettings):
+     write_only_new_lines: bool = Field(False, env="MIRIX_WRITE_ONLY_NEW_LINES")
+     # The episodic agent only adds events, after it has said what was open before and what has become of it.
+     write_events_only_added: bool = Field(False, env="MIRIX_WRITE_EVENTS_ONLY_ADDED")
++    # A changed semantic item keeps its former values, and the program checks what replaces what.
++    write_former_values: bool = Field(False, env="MIRIX_WRITE_FORMER_VALUES")
+ 
+     # Graph memory: LightRAG-style dual-level retrieval over Neo4j.
+     # When enabled, episodic/semantic candidate generation starts in Neo4j;

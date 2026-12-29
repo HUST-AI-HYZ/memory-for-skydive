@@ -1,0 +1,21 @@
+MIRIX 2.0 (naacl-2027-demo, 9077e4b; also applies to main at df4dacd): the configured embedding model
+
+Fault: with embedding_endpoint_type "openai" the configured embedding_model is not passed on, so llama_index asks for its own
+default, text-embedding-ada-002. Reported to the makers as issue #154; pull request #155 proposes this same line and was
+closed without being merged.
+
+Why this is a repair: EmbeddingConfig.embedding_model is documented as "The model for the embedding", and the other types pass it on.
+In the benchmark it changes nothing: our configuration uses the type "openrouter", which always passed the model on.
+
+diff --git a/mirix/embeddings.py b/mirix/embeddings.py
+index d3bf351..8b4f775 100755
+--- a/mirix/embeddings.py
++++ b/mirix/embeddings.py
+@@ -575,6 +575,7 @@ async def _provider_embedding_model(
+         # within 60 s) and no SDK retries (its AsyncOpenAI gets the same
+         # max_retries); embedding_with_retry is the only retry layer.
+         model = OpenAIEmbedding(
++            model_name=config.embedding_model,
+             api_base=config.embedding_endpoint,
+             api_key=api_key,
+             additional_kwargs=additional_kwargs,

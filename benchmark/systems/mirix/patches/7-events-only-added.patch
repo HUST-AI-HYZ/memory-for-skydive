@@ -1,0 +1,152 @@
+diff --git a/mirix/agent/agent.py b/mirix/agent/agent.py
+index 4dca577..c4343a8 100644
+--- a/mirix/agent/agent.py
++++ b/mirix/agent/agent.py
+@@ -327,6 +327,9 @@ class Agent(BaseAgent):
+         """The agent's tools this step may offer and run: those named in
+         ``tool_allowlist``, or every tool when it is None."""
+         tools = list(self.agent_state.tools or [])
++        if settings.write_events_only_added and self.agent_state.is_type(AgentType.episodic_memory_agent):
++            changing = ("episodic_memory_insert", "episodic_memory_merge", "episodic_memory_replace")
++            tools = [t for t in tools if t.name not in changing]
+         allowlist = getattr(self, "tool_allowlist", None)
+         if allowlist is None:
+             return tools
+@@ -528,10 +531,11 @@ class Agent(BaseAgent):
+             try:
+                 if function_name in [
+                     "episodic_memory_insert",
++                    "episodic_log_insert",
+                     "episodic_memory_replace",
+                     "list_memory_within_timerange",
+                 ]:
+-                    key = "items" if function_name == "episodic_memory_insert" else "new_items"
++                    key = "new_items" if function_name == "episodic_memory_replace" else "items"
+                     if key in function_args:
+                         # Need to change the timezone into UTC timezone
+                         for item in function_args[key]:
+diff --git a/mirix/agent/tool_validators.py b/mirix/agent/tool_validators.py
+index bb7863e..92d1ac6 100644
+--- a/mirix/agent/tool_validators.py
++++ b/mirix/agent/tool_validators.py
+@@ -60,7 +60,7 @@ def validate_tool_args(function_name: str, function_args: dict) -> Optional[str]
+ # ============================================================
+ 
+ 
+-@register_validator("episodic_memory_insert")
++@register_validator("episodic_memory_insert", "episodic_log_insert")
+ def validate_episodic_memory_insert(function_name: str, args: dict) -> Optional[str]:
+     """Validate episodic_memory_insert arguments."""
+     items = args.get("items", [])
+diff --git a/mirix/constants.py b/mirix/constants.py
+index 1018a8b..4f230c0 100644
+--- a/mirix/constants.py
++++ b/mirix/constants.py
+@@ -155,6 +155,9 @@ AUTO_DREAM_TOOLS = list(
+         + UNIVERSAL_MEMORY_TOOLS
+     )
+ )
++# Offered in place of the other episodic tools when events are only added (settings.write_events_only_added).
++if os.getenv("MIRIX_WRITE_EVENTS_ONLY_ADDED", "false").lower() in ("true", "1", "yes"):
++    EPISODIC_MEMORY_TOOLS = EPISODIC_MEMORY_TOOLS + ["episodic_log_insert"]
+ ALL_TOOLS = list(
+     set(
+         BASE_TOOLS
+diff --git a/mirix/functions/function_sets/memory_tools.py b/mirix/functions/function_sets/memory_tools.py
+index 860aeea..7f781ce 100644
+--- a/mirix/functions/function_sets/memory_tools.py
++++ b/mirix/functions/function_sets/memory_tools.py
+@@ -182,6 +182,20 @@ async def episodic_memory_insert(self: "Agent", items: List[EpisodicEventForLLM]
+     return response
+ 
+ 
++async def episodic_log_insert(self: "Agent", completed: str, items: List[EpisodicEventForLLM]):
++    """
++    The tool to add events to the episodic memory. Nothing that is stored is changed or removed by it.
++
++    Args:
++        completed (str): Before any event, in short: what was open or under way in the messages before and in this one (a letter being written, to whom; a file with unsaved changes; a form; an order), and what has become of each: sent, saved, placed, given up, or still open.
++        items (array): List of episodic memory items to insert, one for each thing that was finished or that happened.
++
++    Returns:
++        Optional[str]: None is always returned as this function does not produce a response.
++    """
++    return await episodic_memory_insert(self, items)
++
++
+ async def episodic_memory_merge(
+     self: "Agent",
+     event_id: str,
+diff --git a/mirix/prompts/system/tuned/episodic_memory_agent.txt b/mirix/prompts/system/tuned/episodic_memory_agent.txt
+new file mode 100644
+index 0000000..bf49a55
+--- /dev/null
++++ b/mirix/prompts/system/tuned/episodic_memory_agent.txt
+@@ -0,0 +1,6 @@
++
++**Events are only added** (this takes the place of "Choose Action", "Make Update" and "Prioritize the most significant activity" above):
++- There is no tool to merge, replace or delete events. `episodic_log_insert` adds events, all in one call; what is stored stays as it is.
++- Before you write, compare this message with the one before it. A screen shows states and not actions: that a letter was sent, a file saved or an order placed is seen only from what was open before and is gone or changed now. Fill in `completed` first, then write the events that follow from it.
++- Write one event for each thing that was finished or that happened, each so that it can be understood alone: what was done, with or for whom, which file, order or page, and the names, figures and dates that belong to it. `occurred_at` is the time at which the message first shows it.
++- Not an event: what is still being written or not yet saved, and what an event in the system prompt already says.
+diff --git a/mirix/prompts/tuned.py b/mirix/prompts/tuned.py
+new file mode 100644
+index 0000000..e87e007
+--- /dev/null
++++ b/mirix/prompts/tuned.py
+@@ -0,0 +1,14 @@
++"""Paragraphs that follow the base prompt of an agent when its writing is tuned (see mirix.settings); the base prompts stay as they are."""
++
++from pathlib import Path
++from typing import Dict
++
++from mirix.settings import settings
++
++
++def add_tuned_paragraphs(prompts: Dict[str, str]) -> None:
++    switches = {"episodic_memory_agent": settings.write_events_only_added}
++    for agent_name, on in switches.items():
++        if on:
++            path = Path(__file__).parent / "system" / "tuned" / f"{agent_name}.txt"
++            prompts[agent_name] += "\n" + path.read_text(encoding="utf-8")
+diff --git a/mirix/services/agent_manager.py b/mirix/services/agent_manager.py
+index c4de0a9..3b1de9e 100644
+--- a/mirix/services/agent_manager.py
++++ b/mirix/services/agent_manager.py
+@@ -27,6 +27,7 @@ from mirix.orm import Agent as AgentModel
+ from mirix.orm import Block as BlockModel
+ from mirix.orm import Tool as ToolModel
+ from mirix.orm.errors import NoResultFound
++from mirix.prompts.tuned import add_tuned_paragraphs
+ from mirix.schemas.agent import AgentState as PydanticAgentState
+ from mirix.schemas.agent import AgentType, CreateAgent, CreateMetaAgent, UpdateAgent, UpdateMetaAgent
+ from mirix.schemas.block import Block
+@@ -234,6 +235,7 @@ class AgentManager:
+                 prompt_file = os.path.join(base_prompts_dir, filename)
+                 with open(prompt_file, "r", encoding="utf-8") as f:
+                     default_system_prompts[agent_name] = f.read()
++        add_tuned_paragraphs(default_system_prompts)
+ 
+         # First, create the meta_memory_agent as the parent
+         meta_agent_name = meta_agent_create.name or "meta_memory_agent"
+@@ -403,6 +405,7 @@ class AgentManager:
+                 prompt_file = os.path.join(base_prompts_dir, filename)
+                 with open(prompt_file, "r", encoding="utf-8") as f:
+                     default_system_prompts[agent_name] = f.read()
++        add_tuned_paragraphs(default_system_prompts)
+ 
+         # Build update fields for meta agent
+         meta_agent_update_fields = {}
+diff --git a/mirix/settings.py b/mirix/settings.py
+index fcb2d37..744261d 100755
+--- a/mirix/settings.py
++++ b/mirix/settings.py
+@@ -274,6 +274,8 @@ class Settings(BaseSettings):
+     # Tuned writing, each on its own switch; all off is the writing of the release.
+     # The memory agents get the text of screenshots without the lines that were on the screen before.
+     write_only_new_lines: bool = Field(False, env="MIRIX_WRITE_ONLY_NEW_LINES")
++    # The episodic agent only adds events, after it has said what was open before and what has become of it.
++    write_events_only_added: bool = Field(False, env="MIRIX_WRITE_EVENTS_ONLY_ADDED")
+ 
+     # Graph memory: LightRAG-style dual-level retrieval over Neo4j.
+     # When enabled, episodic/semantic candidate generation starts in Neo4j;

@@ -1,0 +1,123 @@
+diff --git a/mirix/agent/meta_memory_agent.py b/mirix/agent/meta_memory_agent.py
+index 492c80e..d454c00 100755
+--- a/mirix/agent/meta_memory_agent.py
++++ b/mirix/agent/meta_memory_agent.py
+@@ -1,7 +1,19 @@
+ from mirix.agent import Agent
++from mirix.settings import settings
+ 
+ 
+ class MetaMemoryAgent(Agent):
+     def __init__(self, **kwargs):
+         # load parent class init
+         super().__init__(**kwargs)
++
++    async def step(self, input_messages, **kwargs):
++        if not settings.write_only_new_lines or kwargs.get("user") is None:
++            return await super().step(input_messages, **kwargs)
++        from mirix.services.new_lines import only_new, remember
++
++        user_id = kwargs["user"].id
++        input_messages, pieces = only_new(user_id, input_messages)
++        usage = await super().step(input_messages, **kwargs)
++        remember(user_id, pieces)
++        return usage
+diff --git a/mirix/services/new_lines.py b/mirix/services/new_lines.py
+new file mode 100644
+index 0000000..1efed97
+--- /dev/null
++++ b/mirix/services/new_lines.py
+@@ -0,0 +1,78 @@
++"""Screen text without the lines that were on the screen before.
++
++A screen shows the same again and again: the inbox behind every window, the
++same table, the quoted letter. For a message that is the text of screenshots,
++each under a heading with its time and window (``## 2027-01-14 08:31:09 UTC,
++window: Inbox``), only the lines that are new are handed to the memory agents.
++Every heading stays, so that the agents still see which window was open when.
++Any other message is left as it is.
++
++The lines of the last ``REMEMBERED`` pieces of a user are kept in memory while
++the server runs; after a restart everything counts as new once more.
++"""
++
++from __future__ import annotations
++
++import re
++from collections import defaultdict, deque
++from typing import Any, Deque, Dict, FrozenSet, Iterable, List, Tuple
++
++from mirix.services.one_rank import passages, words
++
++HEADING = re.compile(
++    r"^(?:\[[A-Z]+\] )?#{1,3} \d{4}-\d\d-\d\d[ T]\d\d:\d\d(?::\d\d)?(?: ?(?:UTC|Z))?,? *(?:window|app|title):.*$", re.M
++)
++KNOWN = 0.9  # so many of its words, and all its figures, in one piece that was shown: the line is known
++REMEMBERED = 1000
++_SHOWN: Dict[str, Deque[FrozenSet[str]]] = defaultdict(lambda: deque(maxlen=REMEMBERED))
++
++
++def _is_known(line: str, shown: Iterable[FrozenSet[str]]) -> bool:
++    own = frozenset(words(line))
++    figures = {w for w in own if any(c.isdigit() for c in w)}
++    return not own or any(figures <= piece and len(own & piece) >= KNOWN * len(own) for piece in shown)
++
++
++def new_text(text: str, shown: Iterable[FrozenSet[str]]) -> Tuple[str, List[FrozenSet[str]]]:
++    """``text`` without its known lines, and the pieces that are new in it."""
++    headings = list(HEADING.finditer(text))
++    if not headings:
++        return text, []
++    shown, added = list(shown), []
++    out = [text[: headings[0].start()].strip()]
++    for heading, end in zip(headings, [h.start() for h in headings[1:]] + [len(text)]):
++        lines = [line for line in text[heading.end() : end].split("\n") if line.strip()]
++        fresh = [line for line in lines if not _is_known(line, shown)]
++        pieces = [frozenset(words(p)) for p in passages("\n".join(fresh))]
++        shown += pieces
++        added += pieces
++        left_out = len(lines) - len(fresh)
++        note = f"({left_out} lines shown before are left out)" if left_out else ""
++        out.append("\n".join(x for x in (heading.group(), *fresh, note) if x))
++    return "\n\n".join(x for x in out if x), added
++
++
++def only_new(user_id: str, messages: Any) -> Tuple[Any, List[FrozenSet[str]]]:
++    """The messages for the agents, and what :func:`remember` has to keep once they are stored."""
++    added: List[FrozenSet[str]] = []
++
++    def cut(text: str) -> str:
++        new, pieces = new_text(text, [*_SHOWN[user_id], *added])
++        added.extend(pieces)
++        return new
++
++    def shorter(message: Any) -> Any:
++        content = message.content
++        if isinstance(content, str):
++            return message.model_copy(update={"content": cut(content)})
++        parts = [p.model_copy(update={"text": cut(p.text)}) if getattr(p, "text", None) else p for p in content or []]
++        return message.model_copy(update={"content": parts})
++
++    if isinstance(messages, list):
++        return [shorter(m) for m in messages], added
++    return shorter(messages), added
++
++
++def remember(user_id: str, pieces: List[FrozenSet[str]]) -> None:
++    """After the agents are done; a message that failed is shown whole when it comes again."""
++    _SHOWN[user_id].extend(pieces)
+diff --git a/mirix/settings.py b/mirix/settings.py
+index 1b9bfcc..fcb2d37 100755
+--- a/mirix/settings.py
++++ b/mirix/settings.py
+@@ -271,6 +271,10 @@ class Settings(BaseSettings):
+     # One ranked list over all memory types, by words and embeddings of the question itself, long records in passages.
+     retrieval_one_rank: bool = Field(False, env="MIRIX_RETRIEVAL_ONE_RANK")
+ 
++    # Tuned writing, each on its own switch; all off is the writing of the release.
++    # The memory agents get the text of screenshots without the lines that were on the screen before.
++    write_only_new_lines: bool = Field(False, env="MIRIX_WRITE_ONLY_NEW_LINES")
++
+     # Graph memory: LightRAG-style dual-level retrieval over Neo4j.
+     # When enabled, episodic/semantic candidate generation starts in Neo4j;
+     # PostgreSQL only fetches or reranks IDs selected by graph traversal.

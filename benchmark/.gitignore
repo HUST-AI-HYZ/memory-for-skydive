@@ -1,0 +1,15 @@
+__pycache__/
+.pytest_cache/
+.cache/
+.venv*/
+.env*
+data/
+runs/
+stream/
+*.log
+embed/pid
+access.json
+store/access
+secret
+*.dump
+*.tar.gz

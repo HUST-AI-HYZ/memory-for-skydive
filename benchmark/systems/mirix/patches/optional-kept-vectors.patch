@@ -1,0 +1,354 @@
+diff --git a/mirix/server/rest_api.py b/mirix/server/rest_api.py
+index d5fe746..e8d17c9 100644
+--- a/mirix/server/rest_api.py
++++ b/mirix/server/rest_api.py
+@@ -301,7 +301,17 @@ async def lifespan(app: FastAPI):
+     log_purger = start_retrieval_log_purger()
+     app.state.retrieval_log_purger = log_purger
+ 
+-    yield  # Server runs here
++    warmer = None
++    if settings.retrieval_one_rank and settings.mirix_pg_uri_no_default:
++        from mirix.services.one_rank_vectors import warm
++
++        warmer = asyncio.create_task(warm())
++    try:
++        yield  # Server runs here
++    finally:
++        if warmer is not None:
++            warmer.cancel()
++            await asyncio.gather(warmer, return_exceptions=True)
+ 
+     # Shutdown
+     await stop_retrieval_log_purger(log_purger)
+diff --git a/mirix/services/one_rank.py b/mirix/services/one_rank.py
+index b87a2e9..19a7579 100644
+--- a/mirix/services/one_rank.py
++++ b/mirix/services/one_rank.py
+@@ -14,8 +14,7 @@ out. Here all records of a user stand in one order for a question:
+    not take the room of ten short ones. A passage whose words almost all stand
+    in one before it is left out.
+ 
+-Nothing is written. The embeddings of the texts are computed at the first
+-retrieval that needs them and kept in memory while the server runs.
++Only passage vectors are kept, not the questions or the results.
+ """
+ 
+ from __future__ import annotations
+@@ -37,13 +36,11 @@ MAX_ITEMS = 150
+ PASSAGE_CHARS = 400
+ REPEAT = 0.9  # so much of its words already stands in one passage before it: a repeat
+ LOOKED_AT = 400  # so many of the best passages are looked at for repeats
+-EMBEDDINGS_AT_ONCE = 8
+ STOP_WORDS = frozenset(
+     "a an and are as at be been but by can could did do does for from had has have he her his how i if in into is it its"
+     " me my not of on or our she so than that the their them then there these they this to up us was we were what when"
+     " where which who whom whose why will with would you your".split()
+ )
+-_VECTORS: Dict[Tuple[str, str], np.ndarray] = {}
+ 
+ 
+ def words(text: str) -> List[str]:
+@@ -181,25 +178,6 @@ async def _load(user_id: str, scopes: Optional[List[str]], filter_tags: Optional
+     return records
+ 
+ 
+-async def _embed(texts: Sequence[str], embedding_config: Any) -> Optional[np.ndarray]:
+-    """One row per text; None when embeddings are off."""
+-    from mirix.constants import BUILD_EMBEDDINGS_FOR_MEMORY
+-    from mirix.embeddings import embedding_model
+-
+-    if not BUILD_EMBEDDINGS_FOR_MEMORY or not texts:
+-        return None
+-    name, dim = embedding_config.embedding_model, embedding_config.embedding_dim
+-    model, gate = await embedding_model(embedding_config), asyncio.Semaphore(EMBEDDINGS_AT_ONCE)
+-
+-    async def one(text: str) -> None:
+-        async with gate:
+-            vector = (await model.get_text_embedding(text))[:dim]
+-            _VECTORS[name, text] = np.round(np.asarray(vector), 5).astype(np.float32)  # noise in the last digits changes no order
+-
+-    await asyncio.gather(*(one(t) for t in dict.fromkeys(texts) if (name, t) not in _VECTORS))
+-    return np.stack([_VECTORS[name, t] for t in texts])
+-
+-
+ async def retrieve_ranked(
+     question: str,
+     *,
+@@ -214,12 +192,13 @@ async def retrieve_ranked(
+     texts = [record["text"] for record in records]
+     if not texts or not question.strip():
+         return []
+-    vectors = await _embed(texts, embedding_config)
+-    vector = await _embed([question], embedding_config)
++    from mirix.services.one_rank_vectors import embed
++
++    vectors, vector = await embed(texts, question, embedding_config)
+ 
+     def order() -> List[Tuple[int, float]]:
+         docs = [words(text) for text in texts]
+-        ranked = rank(question, None if vector is None else vector[0], vectors, docs)
++        ranked = rank(question, vector, vectors, docs)
+         return without_repeats(ranked[:LOOKED_AT], docs, ["\nEarlier text, until " in text for text in texts])
+ 
+     ranked = await asyncio.to_thread(order)
+diff --git a/mirix/services/one_rank_vectors.py b/mirix/services/one_rank_vectors.py
+new file mode 100644
+index 0000000..b370e1e
+--- /dev/null
++++ b/mirix/services/one_rank_vectors.py
+@@ -0,0 +1,254 @@
++"""Postgres cache of the exact passage vectors used by one_rank.
++
++The key describes the input, not the record. An edit during embedding can
++therefore never put the old vector on the new text. Only a complete scan of
++all clients can retire keys; a filtered search knows nothing about them.
++"""
++
++import asyncio
++import hashlib
++import json
++import logging
++import random
++from collections import OrderedDict
++from collections.abc import Iterable, Sequence
++from typing import Any
++
++import numpy as np
++from sqlalchemy import func, select, text
++from sqlalchemy.exc import SQLAlchemyError
++from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
++
++from mirix import embeddings
++from mirix.constants import (
++    BUILD_EMBEDDINGS_FOR_MEMORY,
++    DEFAULT_ORG_ID,
++    MAX_EMBEDDING_DIM,
++)
++from mirix.schemas.embedding_config import EmbeddingConfig
++from mirix.services.one_rank import _record_types, _texts
++from mirix.settings import settings
++
++logger = logging.getLogger(__name__)
++PAGE = 256
++SEARCH_BATCH = 8
++WARM_BATCH = 4
++LOCAL_LIMIT = 32768  # 4 bytes a dimension each: 128 MiB at 1,024 dimensions. Below the number of passages every search would read again
++_local: OrderedDict[bytes, np.ndarray] = OrderedDict()
++
++
++def _keys(config: EmbeddingConfig, passages: Iterable[str]) -> dict[str, bytes]:
++    identity = [
++        config.embedding_model,
++        config.embedding_dim,
++        config.embedding_endpoint_type,
++        config.embedding_endpoint,
++        config.azure_endpoint,
++        config.azure_deployment,
++        config.azure_version,
++    ]
++    prefix = json.dumps(identity).encode()
++    return {passage: hashlib.sha256(prefix + passage.encode()).digest() for passage in dict.fromkeys(passages)}
++
++
++async def _vector(model: Any, dim: int, passage: str) -> np.ndarray:
++    vector = (await model.get_text_embedding(passage))[:dim]
++    if len(vector) != dim:
++        raise ValueError("Incomplete one-rank embedding")
++    return np.round(np.asarray(vector), 5).astype(np.float32)
++
++
++def _remember(vectors: dict[bytes, np.ndarray]) -> None:
++    _local.update(vectors)
++    while len(_local) > LOCAL_LIMIT:
++        _local.popitem(last=False)
++
++
++async def _save(conn: AsyncConnection, vectors: dict[bytes, np.ndarray]) -> None:
++    await conn.execute(
++        text("""INSERT INTO one_rank_vectors (digest, data) VALUES (:digest, :data)
++                ON CONFLICT (digest) DO UPDATE SET data = excluded.data
++                WHERE octet_length(one_rank_vectors.data) <> octet_length(excluded.data)"""),
++        [{"digest": key, "data": vectors[key].astype("<f4", copy=False).tobytes()} for key in sorted(vectors)],
++    )
++
++
++async def embed(
++    texts: Sequence[str], question: str, config: EmbeddingConfig
++) -> tuple[np.ndarray | None, np.ndarray | None]:
++    """Read once in bulk, fill any gaps ourselves, then restore passage order."""
++    if not BUILD_EMBEDDINGS_FOR_MEMORY:
++        return None, None
++    dim = min(config.embedding_dim, MAX_EMBEDDING_DIM)
++    keys = _keys(config, texts)
++    found = {key: _local[key] for key in keys.values() if key in _local}
++    unread = [key for key in keys.values() if key not in found]
++    persist = bool(unread and settings.retrieval_one_rank and settings.mirix_pg_uri_no_default)
++    if persist:
++        from mirix.server.server import engine
++
++        try:
++            async with engine.connect() as conn:
++                rows = await conn.execute(
++                    text("SELECT digest, data FROM one_rank_vectors WHERE digest = ANY(:keys)"),
++                    {"keys": unread},
++                )
++                found.update((key, np.frombuffer(data, "<f4")) for key, data in rows if len(data) == 4 * dim)
++        except SQLAlchemyError:
++            logger.warning("Cannot read one-rank vectors; embedding on demand")
++
++    missing = [passage for passage, key in keys.items() if key not in found]
++    model = await embeddings.embedding_model(config)
++    for start in range(0, len(missing), SEARCH_BATCH):
++        batch = missing[start : start + SEARCH_BATCH]
++        values = await asyncio.gather(*(_vector(model, dim, passage) for passage in batch))
++        fresh = {keys[passage]: value for passage, value in zip(batch, values)}
++        found.update(fresh)
++        if persist:
++            try:
++                async with engine.begin() as conn:
++                    await _save(conn, fresh)
++            except SQLAlchemyError:
++                logger.warning("Cannot save one-rank vectors")
++                persist = False
++    _remember(found)
++    query = found[keys[question]] if question in keys else await _vector(model, dim, question)
++    return np.stack([found[keys[passage]] for passage in texts]), query
++
++
++def _page_keys(config, kind, rows, columns):
++    return _keys(config, (passage for row in rows for passage in _texts(kind, row, columns)))
++
++
++async def _scan(conn: AsyncConnection):
++    """Use each client's top-level retrieval agent (meta first), across all its users and read scopes."""
++    from mirix.database.filter_tags_query import apply_memory_filters
++    from mirix.orm.agent import Agent
++    from mirix.orm.client import Client
++    from mirix.orm.user import User
++
++    clients = (
++        select(Client.organization_id, Client.read_scopes, Agent.embedding_config)
++        .join(Agent, Agent._created_by_id == Client.id)
++        .where(
++            ~Client.is_deleted,
++            Client.status == "active",
++            ~Agent.is_deleted,
++            Agent.parent_id.is_(None),
++            Agent.organization_id == Client.organization_id,
++        )
++        .distinct(Client.id)
++        .order_by(Client.id, (Agent.agent_type == "meta_memory_agent").desc().nulls_last(), Agent.created_at, Agent.id)
++    )
++    known = dict((await conn.execute(text("SELECT digest, octet_length(data) FROM one_rank_vectors"))).all())
++    seen, whole, pending = set(), set(), []
++    for org, scopes, config in await conn.execute(clients):
++        if config is None:
++            continue
++        dim = min(config.embedding_dim, MAX_EMBEDDING_DIM)
++        missing = {}
++        for kind, (model, columns) in _record_types().items():
++            query = (
++                select(model.id, *(getattr(model, col) for col in columns))
++                .join(User, User.id == model.user_id)
++                .where(func.coalesce(User.organization_id, DEFAULT_ORG_ID) == org, ~User.is_deleted)
++            )
++            query = apply_memory_filters(query, model, None, scopes=scopes).order_by(model.id).limit(PAGE)
++            page = query
++            while rows := (await conn.execute(page)).all():
++                keys = await asyncio.to_thread(_page_keys, config, kind, rows, columns)
++                for passage, key in keys.items():
++                    if known.get(key) == 4 * dim:
++                        whole.add(key)
++                    elif key not in seen:
++                        missing[key] = passage
++                    seen.add(key)
++                if len(rows) < PAGE:
++                    break
++                page = query.where(model.id > rows[-1].id)
++        if missing:
++            pending.append((config, missing))
++    stale = known.keys() - seen
++    if stale:
++        await conn.execute(text("DELETE FROM one_rank_vectors WHERE digest = ANY(:keys)"), {"keys": list(stale)})
++    await conn.commit()
++    return pending, whole
++
++
++async def _load(conn: AsyncConnection, keys: Iterable[bytes]) -> None:
++    """Bring kept vectors into memory, so that the first search after a start finds them there."""
++    unread = [key for key in keys if key not in _local][: max(0, LOCAL_LIMIT - len(_local))]
++    for start in range(0, len(unread), PAGE):
++        rows = await conn.execute(
++            text("SELECT digest, data FROM one_rank_vectors WHERE digest = ANY(:keys)"),
++            {"keys": unread[start : start + PAGE]},
++        )
++        _remember({key: np.frombuffer(data, "<f4") for key, data in rows})
++    await conn.commit()
++
++
++async def _backfill(conn: AsyncConnection, config: EmbeddingConfig, missing: dict[bytes, str]) -> None:
++    """Recheck for foreground fills. Vary the order so bad inputs can't always block the same queue."""
++    model = await embeddings.embedding_model(config)
++    dim = min(config.embedding_dim, MAX_EMBEDDING_DIM)
++    keys = list(missing)
++    random.shuffle(keys)
++    for start in range(0, len(keys), WARM_BATCH):
++        batch = keys[start : start + WARM_BATCH]
++        ready = set(
++            await conn.scalars(
++                text("SELECT digest FROM one_rank_vectors WHERE digest = ANY(:keys) AND octet_length(data) = :size"),
++                {"keys": batch, "size": 4 * dim},
++            )
++        )
++        await conn.commit()
++        batch = [key for key in batch if key not in ready]
++        if not batch:
++            continue
++        values = await asyncio.gather(*(_vector(model, dim, missing[key]) for key in batch), return_exceptions=True)
++        fresh = {key: value for key, value in zip(batch, values) if not isinstance(value, Exception)}
++        if not fresh:
++            logger.warning("One-rank embedding unavailable; retrying next pass")
++            break
++        await _save(conn, fresh)
++        await conn.commit()
++        _remember(fresh)
++
++
++async def _pass(engine: AsyncEngine) -> None:
++    """One scanner per database. No transaction or record lock spans an embedding call."""
++    async with engine.connect() as conn:
++        try:
++            if not await conn.scalar(text("SELECT pg_try_advisory_lock(hashtext('mirix.one_rank'))")):
++                return
++            await conn.execute(
++                text("CREATE TABLE IF NOT EXISTS one_rank_vectors (digest bytea PRIMARY KEY, data bytea NOT NULL)")
++            )
++            await conn.commit()
++            pending, whole = await _scan(conn)
++            await _load(conn, whole)
++            for config, missing in pending:
++                try:
++                    await _backfill(conn, config, missing)
++                except SQLAlchemyError:
++                    raise
++                except Exception:
++                    logger.exception("Could not warm one-rank vectors; retrying next pass")
++            await conn.execute(text("SELECT pg_advisory_unlock(hashtext('mirix.one_rank'))"))
++        except BaseException:
++            # Never return a session holding the advisory lock to the pool.
++            await conn.invalidate()
++            raise
++
++
++async def warm() -> None:
++    if not BUILD_EMBEDDINGS_FOR_MEMORY:
++        return
++    from mirix.server.server import engine
++
++    while True:
++        try:
++            await _pass(engine)
++        except Exception:
++            logger.exception("One-rank index pass failed; will retry")
++        await asyncio.sleep(10)
