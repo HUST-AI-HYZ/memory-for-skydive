@@ -1,4 +1,6 @@
-# Desktop memory benchmark
+# Memory at Work: a memory benchmark for agents that use a computer
+
+[Results in short](https://hust-ai-hyz.github.io/blog/memory-at-work/) · Technical report: coming soon · Data: coming soon on Hugging Face
 
 An agent spends a morning at a fictional desk. We record what it sees. Every
 memory system gets the same screenshots in the same order. Can it answer questions
@@ -14,8 +16,7 @@ pictures. Mem0 is the open version, not the hosted service.
 ## Run it
 
 Use Python 3.11. Run commands here, not at the repository root. Recordings, stores,
-answers, rulings and traces are a separate dataset. Its address and the results
-follow with the first report.
+answers, rulings and traces are a separate dataset. Its address follows.
 
 ```sh
 python tables.py questions data
@@ -26,6 +27,7 @@ python tables.py long data
 - [Recount the tables](DATA.md) from the unpacked data. No Docker, model, key or package install.
 - [Add one adapter](QUESTIONS.md) to write a memory and search it for both tests.
 - [Run Friday jobs](JOBS.md) on fresh desktops. Check mail, files and site changes.
+- `bench/systems/ocr_search.py` is the reference without a memory system: it searches the OCR text of the screenshots.
 - [Make a scene](SCENES.md), record a take, check evidence and write new jobs.
 
 Without the dataset, run `python -m pytest -q tests/test_example.py` on Linux.
@@ -35,6 +37,18 @@ the runner's reserve. It makes no model calls outside the machine.
 
 Do not upload a run directory. It can contain credentials, screen text and private
 paths. Review exports, including images and database contents, before sharing them.
+
+## Results
+
+Means of three writings. Tasks were selected because they need a memory, see [what the scores cover](#what-the-scores-cover).
+
+| | MemOS | Hindsight | MIRIX (our patches) | EverOS | Mem0 | Search in the screen text, one run |
+|---|---:|---:|---:|---:|---:|---:|
+| Questions (542) | 71.6% | 68.7% | 66.5% | 58.5% | 39.5% | 66.2% |
+| Short tasks (92) | 63.0% | 66.7% | 60.9% | 53.6% | 32.6% | 58.7% |
+| Decisions in 29 long tasks (195) | 47.9% | 45.4% | 52.5% | 43.4% | 14.2% | 40.9% |
+
+The first three systems are too close to rank.
 
 ## Questions
 
