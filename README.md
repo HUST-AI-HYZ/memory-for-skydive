@@ -41,7 +41,7 @@ python -m pip install -r requirements.txt
 python -m pytest -q tests/test_example.py
 ```
 
-The benchmark needs only this repository without its submodules. [Results in short](https://hust-ai-hyz.github.io/blog/memory-at-work/). The recordings and the technical report are coming soon.
+The benchmark needs only this repository without its submodules. [Results in short](https://hust-ai-hyz.github.io/blog/memory-at-work/). The recordings, the memories and the videos are [on Hugging Face](https://huggingface.co/datasets/ai-hyz/mematwork). The technical report is coming soon.
 
 ## Updating an older checkout
 

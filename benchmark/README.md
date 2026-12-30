@@ -1,6 +1,6 @@
 # Memory at Work: a memory benchmark for agents that use a computer
 
-[Results in short](https://hust-ai-hyz.github.io/blog/memory-at-work/) · Technical report: coming soon · Data: coming soon on Hugging Face
+[Results in short](https://hust-ai-hyz.github.io/blog/memory-at-work/) · [Data and videos](https://huggingface.co/datasets/ai-hyz/mematwork) · Technical report: coming soon
 
 An agent spends a morning at a fictional desk. We record what it sees. Every
 memory system gets the same screenshots in the same order. Can it answer questions
@@ -16,7 +16,8 @@ pictures. Mem0 is the open version, not the hosted service.
 ## Run it
 
 Use Python 3.11. Run commands here, not at the repository root. Recordings, stores,
-answers, rulings and traces are a separate dataset. Its address follows.
+answers, rulings and traces are a separate [dataset](https://huggingface.co/datasets/ai-hyz/mematwork). Unpack its
+`tables.tar.gz` here first; this gives the folder `data/`.
 
 ```sh
 python tables.py questions data
