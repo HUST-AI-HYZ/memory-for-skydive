@@ -7,8 +7,8 @@ python3.11 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
 export BENCH_DOCKER_HOST=''  # local adapter only, no bridge listener
-take=data/takes/support-take-01
-jobs=data/runs/worlds/day2-support-take01/jobs.json
+take=/path/to/dataset/recordings/support
+jobs=data/runs/worlds/day2-support-take01/jobs.json  # from worlds.tar.gz, unpacked here
 python evaluate.py plan "$take" example trial --jobs "$jobs"
 python evaluate.py search "$take" example trial --jobs "$jobs" --stub
 python evaluate.py answer "$take" example trial --stub

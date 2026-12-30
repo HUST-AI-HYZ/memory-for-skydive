@@ -4,7 +4,8 @@ Work in `benchmark/`. Use a disposable Linux host, local Docker, Python and the
 environment from [QUESTIONS.md](QUESTIONS.md). Do not mount a real desktop or mail
 account. The fictional sites and mail live inside a fresh networkless desktop per job.
 The recorder and agent share its display. Only the agent's local socket reaches the
-metered proxy. The endpoint must support streaming Responses, including tools and images.
+metered proxy. The endpoint must support streaming Responses, including tools and images,
+for the desktop agent, and Chat Completions for the questions and their judging.
 
 ## Prepare without Docker
 
@@ -38,6 +39,7 @@ row, writing and desk. Use a distinct name for each. For the published subset:
 The folder `mirix/upstream/opensky` must have commit `74d5ffc89b2e226566711c428eb3aff845706757` available. `git archive` reads that object without changing the checkout. Set `OPENSKY_REPO` to an absolute path to another clone if needed.
 
 ```sh
+git submodule update --init -- ../mirix/upstream/opensky
 git -C ../mirix/upstream/opensky fetch origin 74d5ffc89b2e226566711c428eb3aff845706757
 bash loop/world/desktop/image.sh
 bash loop/record/image.sh

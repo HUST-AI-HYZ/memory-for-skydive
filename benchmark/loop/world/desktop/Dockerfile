@@ -7,7 +7,7 @@ RUN gcc -O2 -Wall -shared -fPIC -o /simclock.so /simclock.c -ldl -lpthread
 
 FROM debian:bookworm-slim AS portable
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    xfce4 xfce4-notifyd x11-utils x11-xserver-utils xvfb dbus-x11 xdotool wmctrl desktop-file-utils \
+    xfce4 xfce4-notifyd x11-utils x11-xserver-utils xvfb dbus-x11 xdotool wmctrl desktop-file-utils libglib2.0-bin \
     firefox-esr thunderbird dovecot-imapd openssl libnss3-tools mousepad ristretto galculator \
     libreoffice-calc libreoffice-writer libreoffice-impress libreoffice-gtk3 locales \
     greybird-gtk-theme elementary-xfce-icon-theme papirus-icon-theme fonts-liberation2 fonts-noto-core \

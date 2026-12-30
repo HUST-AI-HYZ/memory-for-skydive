@@ -31,7 +31,11 @@ from .client import AccountFull, NotTheirFault
 FOLDER, STOP, TAR = "ask", "stop", "ankane/pgvector:v0.5.1"      # an image that is there for MIRIX and has tar
 
 
+DOCKER = shutil.which("docker")      # a system that is only a Python process needs none
+
+
 def volumes(project: str) -> list[str]:
+    if not DOCKER: return []
     return subprocess.run(["docker", "volume", "ls", "-q", "--filter", f"label=com.docker.compose.project={project}"], capture_output=True, text=True).stdout.split()
 
 
@@ -51,7 +55,7 @@ def project_of(cond: Any) -> str:
 def back_up(place: Path, project: str, to: str = "backup", process: Any = None) -> dict:
     """The containers, or the system's own server, stand still for the seconds that this takes, so that the copy is of one moment. A database repairs such a copy itself when it starts.
     Each file is read through once and has its checksum beside it."""
-    names = volumes(project); up = subprocess.run(["docker", "ps", "-q", "--filter", f"label=com.docker.compose.project={project}"], capture_output=True, text=True).stdout.split(); out: dict = {}; folder = place / to; folder.mkdir(exist_ok=True)
+    names = volumes(project); up = subprocess.run(["docker", "ps", "-q", "--filter", f"label=com.docker.compose.project={project}"], capture_output=True, text=True).stdout.split() if DOCKER else []; out: dict = {}; folder = place / to; folder.mkdir(exist_ok=True)
     alive = process if process is not None and process.poll() is None else None
 
     def done(name: str, f: Path, code: int) -> None:
