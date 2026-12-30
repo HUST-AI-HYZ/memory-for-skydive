@@ -6,7 +6,7 @@ An agent spends a morning at a fictional desk. We record what it sees. Every
 memory system gets the same screenshots in the same order. Can it answer questions
 later? Can another agent use what it saved to do the next day's work?
 
-We contribute to MIRIX, and the benchmark runs it with [our patches](systems/mirix/README.md).
+We contribute to MIRIX, and the benchmark runs MIRIX 2.0 with [our patches](systems/mirix/README.md).
 We chose them on a separate recording, `gate-01`, not on the five scored scenes. The
 other systems run as their makers ship them, with [these settings](systems/IMAGES.md).
 These are not all defaults. We changed the MemOS score threshold for the shared
@@ -43,7 +43,7 @@ paths. Review exports, including images and database contents, before sharing th
 
 Means of three writings. Tasks were selected because they need a memory, see [what the scores cover](#what-the-scores-cover).
 
-| | MemOS | Hindsight | [MIRIX 2.0, our patches](systems/mirix/README.md) | EverOS | Mem0 | Search in the screen text, one run |
+| | MemOS | Hindsight | MIRIX 2.0 | EverOS | Mem0 | Search in the screen text, one run |
 |---|---:|---:|---:|---:|---:|---:|
 | Questions (542) | 71.6% | 68.7% | 66.5% | 58.5% | 39.5% | 66.2% |
 | Short tasks (92) | 63.0% | 66.7% | 60.9% | 53.6% | 32.6% | 58.7% |

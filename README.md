@@ -27,14 +27,14 @@ We set up five workplaces, a museum, a school, a support desk, an animal clinic 
 
 *On Thursday a test page says that a printer fails. Later a colleague corrects it. All five memories return the first report, three also return the correction, and only those three lead to the right answer.*
 
-| | MemOS | Hindsight | [MIRIX 2.0, our patches](benchmark/systems/mirix/README.md) | EverOS | Mem0 | Text search, no memory system |
+| | MemOS | Hindsight | MIRIX 2.0 | EverOS | Mem0 | Text search, no memory system |
 |---|---:|---:|---:|---:|---:|---:|
 | Questions right (542) | **71.6%** | 68.7% | 66.5% | 58.5% | 39.5% | 66.2% |
 | Short tasks finished (92) | 63.0% | **66.7%** | 60.9% | 53.6% | 32.6% | 58.7% |
 | Long tasks finished (29) | 11.5% | **12.6%** | 11.5% | 8.0% | 1.1% | 6.9% |
 | Single decisions in long tasks (195) | 47.9% | 45.4% | **52.5%** | 43.4% | 14.2% | 40.9% |
 
-Means of three memories written by each system; the last column was run once. A long task is finished only if every decision in it is right. With the right notes, the agent finishes 94.3% of the long tasks. The tasks were chosen because they need a memory, and the first three systems are too close to rank. [How we test and what the scores cover](benchmark/README.md#what-the-scores-cover).
+Means of three memories written by each system; the last column was run once. MIRIX 2.0 runs with [a search that we improved](benchmark/systems/mirix/README.md). A long task is finished only if every decision in it is right. With the right notes, the agent finishes 94.3% of the long tasks. The tasks were chosen because they need a memory, and the first three systems are too close to rank. [How we test and what the scores cover](benchmark/README.md#what-the-scores-cover).
 
 What we learned so far:
 
