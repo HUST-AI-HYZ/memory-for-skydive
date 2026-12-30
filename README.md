@@ -27,7 +27,7 @@ We set up five workplaces, a museum, a school, a support desk, an animal clinic 
 
 *On Thursday a test page says that a printer fails. Later a colleague corrects it. All five memories return the first report, three also return the correction, and only those three lead to the right answer.*
 
-| | MemOS | Hindsight | MIRIX (our patches) | EverOS | Mem0 | Text search, no memory system |
+| | MemOS | Hindsight | [MIRIX 2.0, our patches](benchmark/systems/mirix/README.md) | EverOS | Mem0 | Text search, no memory system |
 |---|---:|---:|---:|---:|---:|---:|
 | Questions right (542) | **71.6%** | 68.7% | 66.5% | 58.5% | 39.5% | 66.2% |
 | Short tasks finished (92) | 63.0% | **66.7%** | 60.9% | 53.6% | 32.6% | 58.7% |

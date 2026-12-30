@@ -43,7 +43,7 @@ paths. Review exports, including images and database contents, before sharing th
 
 Means of three writings. Tasks were selected because they need a memory, see [what the scores cover](#what-the-scores-cover).
 
-| | MemOS | Hindsight | MIRIX (our patches) | EverOS | Mem0 | Search in the screen text, one run |
+| | MemOS | Hindsight | [MIRIX 2.0, our patches](systems/mirix/README.md) | EverOS | Mem0 | Search in the screen text, one run |
 |---|---:|---:|---:|---:|---:|---:|
 | Questions (542) | 71.6% | 68.7% | 66.5% | 58.5% | 39.5% | 66.2% |
 | Short tasks (92) | 63.0% | 66.7% | 60.9% | 53.6% | 32.6% | 58.7% |
