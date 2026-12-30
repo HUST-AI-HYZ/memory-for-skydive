@@ -47,6 +47,7 @@ Means of three writings. Tasks were selected because they need a memory, see [wh
 |---|---:|---:|---:|---:|---:|---:|
 | Questions (542) | 71.6% | 68.7% | 66.5% | 58.5% | 39.5% | 66.2% |
 | Short tasks (92) | 63.0% | 66.7% | 60.9% | 53.6% | 32.6% | 58.7% |
+| Long tasks finished, every decision right (29) | 11.5% | 12.6% | 11.5% | 8.0% | 1.1% | 6.9% |
 | Decisions in 29 long tasks (195) | 47.9% | 45.4% | 52.5% | 43.4% | 14.2% | 40.9% |
 
 The first three systems are too close to rank.
