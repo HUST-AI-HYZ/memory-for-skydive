@@ -21,7 +21,7 @@ Agents such as Skydive can operate a computer live. To pick up tomorrow where yo
 
 ## Memory at Work: does memory help an agent do the work?
 
-We set up five workplaces, a museum, a school, a support desk, an animal clinic and a bookkeeper's desk, and recorded the screen while an agent worked there for a morning: 13.5 hours and 8,701 screenshots. Every memory system sees the same pictures and decides for itself what to keep. Then come 542 questions, and on the next day 92 short and 29 long tasks on a real desktop. What counts is what the agent leaves behind: files, mails and web records.
+We set up five workplaces, a museum, a school, a support desk, an animal clinic and a bookkeeper's desk, and recorded the screen while an agent worked there for a morning: 13.5 hours and 8,701 screenshots. Every memory system sees the same pictures and decides for itself what to keep. Then come 542 questions. On the next day, another agent operates a computer desktop and does 92 short and 29 long tasks with what the memory kept. What counts is what the agent leaves behind: files, mails and web records.
 
 ![One task from the recording to the result](assets/example.svg)
 
