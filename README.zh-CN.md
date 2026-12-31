@@ -1,4 +1,4 @@
-https://github.com/user-attachments/assets/12c7c7a1-c611-42b8-910d-6da666298e49
+[![它什么都看见了。观看短片（90 秒，英文）](assets/film-cover.jpg)](https://hust-ai-hyz.github.io/blog/memory-at-work/zh/)
 
 # Memory for Skydive
 
@@ -39,6 +39,7 @@ Skydive 这类 agent 可以实时操作电脑。明天要接着今天的事做�
 目前看到的：
 
 - **信息往往记下了，只是没有找回来。** 我们逐条看了 561 个做错的决定，其中 64% 需要的内容已经存在记忆里，但搜索没有返回，或只返回了一部分。
+- **只查一次不够。** 表里的任务都只在开工前查一次记忆。如果让 agent 干活途中也能再查，最好的系统能完成 32% 的长任务，原来是 13%，花费没有增加。
 - **写入跟不上屏幕。** 平均来看，五家写记忆的速度都赶不上新截图出现的速度。
 - **直接搜截图里的文字就已经很强。** 它比五家中的两家好，和另外三家接近。
 
@@ -55,6 +56,8 @@ python -m pytest -q tests/test_example.py     # 生成一小段录像，搜索�
 然后可以用公开的数据[重新数一遍我们的结果](benchmark/DATA.md)，或者[接入你自己的记忆系统](benchmark/QUESTIONS.md)。
 
 ## 给你的 agent 加上记忆
+
+https://github.com/user-attachments/assets/12c7c7a1-c611-42b8-910d-6da666298e49
 
 ```bash
 git clone --recursive https://github.com/HUST-AI-HYZ/memory-for-skydive.git

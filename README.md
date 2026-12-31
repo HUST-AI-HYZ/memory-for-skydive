@@ -1,4 +1,4 @@
-https://github.com/user-attachments/assets/12c7c7a1-c611-42b8-910d-6da666298e49
+[![It saw everything. Watch the film (90 s)](assets/film-cover.jpg)](https://hust-ai-hyz.github.io/blog/memory-at-work/)
 
 # Memory for Skydive
 
@@ -39,6 +39,7 @@ Means of three memories written by each system; the last column was run once. MI
 What we learned so far:
 
 - **Often the information is there, but it does not come back.** In 64% of the 561 wrong decisions we went through, what the agent needed was already stored, and the search returned none or only part of it.
+- **One search is not enough.** In the table, the memory is searched once before the work starts. If the agent may search again while it works, the best system finishes 32% of the long tasks instead of 13%, at no extra cost.
 - **Memories fall behind the screen.** On average, none of the five writes as fast as new screenshots arrive.
 - **Searching the text on the screenshots is a strong baseline.** It does better than two of the five systems and comes close to the other three.
 
@@ -55,6 +56,8 @@ python -m pytest -q tests/test_example.py     # a small recording, a search and 
 Then [recount our results](benchmark/DATA.md) from the data set, or [add your own memory system](benchmark/QUESTIONS.md).
 
 ## Give your agent a memory
+
+https://github.com/user-attachments/assets/12c7c7a1-c611-42b8-910d-6da666298e49
 
 ```bash
 git clone --recursive https://github.com/HUST-AI-HYZ/memory-for-skydive.git
