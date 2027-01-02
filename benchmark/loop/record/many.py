@@ -161,7 +161,7 @@ class Batch:
 
     def start(self, x: dict, name: str):
         a = self.a; cmd = [sys.executable, "-u", "-m", "loop.record.take", name, "--world", a.world, "--job-text", x["text"], "--minutes", x["minutes"] or a.minutes, "--limit", a.limit, "--model", a.model]
-        cmd += ["--memory", x["memory"]] if x["memory"] else []; cmd += ["--instructions", a.instructions] if a.instructions else []; cmd += ["--one-thread"] if a.one_thread else []; cmd += ["--stand-in", a.stand_in, "--done-after", a.done_after, "--seconds", a.seconds] if a.stand_in else []
+        cmd += ["--memory", x["memory"]] if x["memory"] else []; cmd += ["--instructions", a.instructions] if a.instructions else []; cmd += ["--one-thread"] if a.one_thread else []; cmd += ["--stand-in", a.stand_in, "--done-after", a.done_after, "--seconds", a.seconds] if a.stand_in else []; cmd += ["--memory-port", a.memory_port] if a.memory_port else []
         env = {"LOOP_MOST": "6e8", "LOOP_LONGEST": "5400", "LOOP_PORTS": "18770-18831", **os.environ, **({} if a.stand_in else {"BENCH_UPSTREAM_KEY": KEY})}      # the key only in the environment, for the proxy of the run
         p = subprocess.Popen([str(c) for c in cmd], cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=(RUNS / f"{name}.log").open("a"), stderr=subprocess.STDOUT, start_new_session=True); self.going[name] = (x, p.pid, p); self.keep_pids(); self.say("begins:", name)
 
@@ -236,7 +236,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); sub = ap.add_subparsers(dest="what", required=True)
     t = sub.add_parser("table"); t.add_argument("--world", required=True); t.add_argument("--out", required=True); t.add_argument("--rows", nargs="+", required=True); t.add_argument("--jobs", nargs="*"); t.add_argument("--list", default="day2")
     g = sub.add_parser("go"); add = g.add_argument; add("batch"); add("--table", required=True); add("--world", required=True); add("--side", type=int, default=4); add("--total", type=float, default=40); add("--limit", type=float, default=1.5); add("--minutes", type=float, default=12, help="for jobs without a time of their own in the table"); add("--model", default="gpt-6.1-sol"); add("--instructions"); add("--one-thread", action="store_true"); add("--most-gb", type=float, default=3)
-    add("--stand-in"); add("--done-after", type=float, default=2); add("--seconds", type=float, default=2)
+    add("--stand-in"); add("--done-after", type=float, default=2); add("--seconds", type=float, default=2); add("--memory-port", type=int, help="host port for the live memory search tool")
     for n in ("show", "judge"):
         sub.add_parser(n).add_argument("batch")
     a = ap.parse_args()

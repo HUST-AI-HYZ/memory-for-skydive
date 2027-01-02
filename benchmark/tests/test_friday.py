@@ -46,7 +46,7 @@ def test_catalogs():
 def test_prepare(tmp_path, monkeypatch):
     monkeypatch.setattr(friday, 'RUNS', tmp_path)
     args = SimpleNamespace(scene='support', world=tmp_path, kind='long', jobs=['L1'],
-                           search=tmp_path, row='example', batch='new', round='2-jobs')
+                           search=tmp_path, row='example', batch='new', round='2-jobs', memory_port=None)
     (tmp_path / 'world.json').write_text('{"package":"loop.day2_support"}')
     (tmp_path / 'jobs.json').write_text('{"day2":[{"id":"L1","text":"Save a file."}]}')
     (tmp_path / 'ask').mkdir()
@@ -61,6 +61,9 @@ def test_prepare(tmp_path, monkeypatch):
     row, = table(path)
     assert row['minutes'] == 25 and row['job'] == 'l1'
     assert row['memory'].read_text() == friday.HEAD + 'note' + friday.TAIL
+    args.batch, args.memory_port = 'live', 18900
+    row, = table(friday.prepare(args)[0])
+    assert row['memory'].read_text() == friday.HEAD + 'note' + friday.TAIL + friday.MORE
     request.write_text(request.read_text().replace('Save', 'Send'))
     with pytest.raises(ValueError, match='texts must match'):
         friday.prepare(args)

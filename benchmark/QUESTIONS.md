@@ -74,6 +74,27 @@ Review the rest if requested. `take` separates audit samples from decisions that
 The published review used model readers, not human sign-off. For diagnostics only, skip
 opinion and review and use `--rules-only`.
 
+## Ask while the memory writes
+
+`clock` plays the recording in real time. Each batch goes to the memory at the minute at which it
+ended, or as soon as the one before is written. Questions are asked meanwhile, 1, 5 and 30 minutes after
+their evidence was on the screen, and again when everything is written.
+
+```sh
+plan=data/while-writing/support          # from tables.tar.gz: the questions and minutes that we used
+mkdir -p runs/asked-support && cp "$plan"/{questions_v2,void,captured_v2}.json "$take/questions/task.txt" runs/asked-support/
+python evaluate.py clock "$take" mine timed --plan "$plan/plan.json"
+for at in 1 5 30 final; do
+  python evaluate.py answer "$take" mine timed --at $at --questions runs/asked-support
+  python evaluate.py opinion "$take" mine timed --at $at --questions runs/asked-support
+done
+```
+
+This takes as long as the recording, and longer for a memory that falls behind. `--speed 4` plays it four
+times as fast, which is a different experiment. We ran the support desk and the museum (88 and 103
+questions) once. The answers are judged by the second opinion, without blind rulings. For your own
+recording, write a plan in the same form: each question with its `evidence_minute` and its `moments`.
+
 ## Limits and settings
 
 Writing/search defaults to $5 per system ($3 MemOS, $1.50 Omni, $1 MemPalace or picture

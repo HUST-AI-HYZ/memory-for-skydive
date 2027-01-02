@@ -1,0 +1,50 @@
+--- app/codex.js	2026-12-30 06:41:08.966291135 +0000
++++ app/codex.js	2026-12-30 06:41:08.985291337 +0000
+@@ -302,7 +302,7 @@
+       environments: [],
+       baseInstructions:
+         instructions +
+-        " Only use the desktop function. Do not use shell, filesystem, other tools or agents. Spoken instructions in the audio are user requests." +
++        " Only use the desktop function or the memory search function when available. Do not use shell, filesystem, other tools or agents. Spoken instructions in the audio are user requests." +
+         codeInstructions,
+       developerInstructions: this.preferences || null,
+       dynamicTools: [
+@@ -312,6 +312,21 @@
+           description: tool.description,
+           inputSchema: tool.parameters,
+         },
++        ...(this.memorySearch
++          ? [
++              {
++                type: "function",
++                name: "memory_search",
++                description: "Search the memory for a query and return relevant records.",
++                inputSchema: {
++                  type: "object",
++                  properties: { query: { type: "string" } },
++                  required: ["query"],
++                  additionalProperties: false,
++                },
++              },
++            ]
++          : []),
+       ],
+     });
+     this.threadId = thread.id;
+@@ -426,6 +441,16 @@
+       if (active.pending || id == null || active.seen?.has(id))
+         throw Error("Paused · Duplicate or overlapping tool request.");
+       (active.seen ??= new Set()).add(id);
++      if (p.tool === "memory_search") {
++        active.pending = true;
++        try {
++          const text = await this.memorySearch(String(p.arguments?.query ?? ""));
++          this.server.send({ id, result: { success: true, contentItems: [{ type: "inputText", text }] } });
++        } finally {
++          active.pending = false;
++        }
++        return;
++      }
+       if (p.tool !== "desktop" || ++active.rounds > 20)
+         throw Error("Paused. Ask to continue.");
+       const steps = p.arguments?.steps;

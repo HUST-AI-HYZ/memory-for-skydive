@@ -6,7 +6,7 @@ import json
 import re
 from collections import defaultdict
 from pathlib import Path
-from statistics import mean
+from statistics import mean, median
 
 from bench import pairs
 from loop.questions.long import open_rules, rules
@@ -201,18 +201,21 @@ def short_table(root, select=None):
         print(row, counts, 'of 92', f'{mean(counts) / 92:.1%}')
 
 
-def long_score(scene, job, judged, reading, policy):
-    """Resolve local decisions before propagating failures through dependencies."""
+def long_score(scene, job, judged, reading, policy, settled=None):
+    """Resolve local decisions before propagating failures through dependencies. `settled` holds rulings on single decisions."""
     points = {point['id']: point for point in judged['points']}
     depends = {point['id']: point.get('depends', point.get('depends_on')) or [] for point in job['points']}
     own = {}
     for item in depends:
         local = points[item].get('local', points[item]['met'])
+        if settled and item in settled:
+            own[item] = settled[item]
+            continue
         if reading is None:
             own[item] = local is True
             continue
         verdict = reading[item][0]
-        check(verdict in ('right', 'wrong'), (item, verdict))
+        check(verdict in ('right', 'wrong') or settled is not None and verdict == 'cannot tell', (item, verdict))
         read = verdict == 'right'
         if local is None or local == read:
             own[item] = read
@@ -273,9 +276,106 @@ def long_table(root):
               usage(records[row], 1))
 
 
+def at_work_table(root):
+    """The long tasks with one search before the work, and with a memory that can be searched while working."""
+    folder = root / 'reading/at-work'
+    policy = load(root / 'reading/long/rules.json')
+    rulings = load(folder / 'settled.json')
+    searches = defaultdict(list)
+    for item in lines(folder / 'searches.jsonl'):
+        searches[item['run']].append(item)
+    reading, jobs = {}, {}
+    for scene in SCENES:
+        reading.update(load(root / f'reading/long/read-{scene}-1228.json'))
+        reading.update(load(folder / f'read-live-{scene}-1230.json'))
+        for wave in (['long'] if scene in ('teacher', 'museum') else ['long', 'long2']):
+            for job in load(root / f'runs/worlds/day2-{scene}-{wave}/jobs.json')['day2']:
+                jobs[scene, job['id'].lower()] = wave, job
+    for path in sorted(folder.glob('read-live3-*.json')):
+        reading.update(load(path))
+
+    def results(batch):
+        with (root / 'runs' / batch / 'results.tsv').open(encoding='utf-8') as stream:
+            return {row['job']: row['run'] for row in csv.DictReader(stream, delimiter='\t') if row['counts as'] == 'whole'}
+
+    def score(scene, name, run):
+        job = jobs[scene, name][1]
+        settled = {point['id']: rulings[key] for point in job['points']
+                   if run.startswith('live') and (key := hashlib.sha256((run + point['id']).encode()).hexdigest()[:6]) in rulings}
+        judged = load(root / 'runs' / run / 'judged.json')
+        return long_score(scene, job, judged, reading.get(run), policy, settled)
+
+    letters = dict(zip(SYSTEMS, 'hoivz'))
+    found = []
+    for number, tag in zip(PASSES, ('told', 'told-w2', 'told-w3')):
+        for scene in SCENES:
+            for wave, stem in (('long', 'g'), ('long2', 'k')):
+                if wave == 'long2' and scene in ('teacher', 'museum'):
+                    continue
+                for row in SYSTEMS:
+                    once = results(f'day2-{scene[0]}{stem}{number}{letters[row]}')
+                    for name, run in results(f'live-{tag}-{scene}-{wave}-{row}-live').items():
+                        found.append((scene, row, score(scene, name, once[name]), score(scene, name, run), searches[run]))
+    check(len(found) == 435, f'expected 435 pairs, found {len(found)}')
+
+    def show(label, rows):
+        rate = [mean(pair[side][0] == pair[side][2] for pair in rows) for side in (2, 3)]
+        share = [mean(pair[side][0] / pair[side][2] for pair in rows) for side in (2, 3)]
+        extra = [item for pair in rows for item in pair[4]]
+        print(label, len(rows), 'finished', f'{rate[0]:.1%} -> {rate[1]:.1%}', 'decisions', f'{share[0]:.1%} -> {share[1]:.1%}',
+              'searches', f'{len(extra) / len(rows):.1f}', 'tokens', f'{sum(item["tokens"] for item in extra) / len(rows):.0f}',
+              *(['seconds each', f'{median(item["seconds"] for item in extra):.1f}'] if extra else []))
+
+    print('one search before the work -> searching while working')
+    for row in SYSTEMS:
+        show(row, [pair for pair in found if pair[1] == row])
+    show('all', found)
+    for scene in SCENES:
+        show(scene, [pair for pair in found if pair[0] == scene])
+    show('searched', [pair for pair in found if pair[4]])
+    show('did-not-search', [pair for pair in found if not pair[4]])
+    same = []
+    for path in sorted((root / 'runs').glob('live-told-*-same/results.tsv')):
+        scene, name = path.parent.name.split('-')[2], path.parent.name
+        other = results(name.removesuffix('-same') + '-live')
+        same += [(score(scene, job, run), score(scene, job, other[job])) for job, run in results(name).items()]
+    print('same day, without and with the function:', len(same), 'pairs, decisions',
+          ' -> '.join(f'{mean(pair[side][0] / pair[side][2] for pair in same):.1%}' for side in (0, 1)))
+    silent = [run for scene in ('teacher', 'museum') for row in SYSTEMS for run in results(f'live-{scene}-long-{row}-live').values()]
+    print('function given without a word about it:', sum(bool(searches[run]) for run in silent), 'of', len(silent), 'runs searched')
+
+
+def while_writing_table(root):
+    """Questions asked 1, 5 and 30 minutes after their evidence was on the screen, and when everything was written."""
+    when = ('1', '5', '30', 'final')
+    right, written, length = defaultdict(list), defaultdict(list), defaultdict(list)
+    for scene in ('support', 'museum'):
+        folder = root / 'while-writing' / scene
+        selected, score = questions(folder)
+        opinions = {(item['key'], item['moment'], item['reference']): item['verdict'].lower() for item in lines(folder / 'opinions.jsonl')}
+        planned = {item['id'] for item in load(folder / 'plan.json')['questions']}
+        for row in (*SYSTEMS, 'screen_text'):
+            seen = set()
+            for item in lines(folder / f'{row}.jsonl'):
+                key = item['id'], item['moment']
+                check(key not in seen, f'duplicate: {row}, {key}')
+                seen.add(key)
+                answer = item['answer'] or ''
+                verdict = opinions.get((answer_key(item['id'], answer), item['moment'], row == 'screen_text'))
+                right[row, item['moment']].append(verdict == 'correct' if verdict else score(selected[item['id']], answer)['correct'] is True)
+                written[row, item['moment']].append(item['evidence_written'])
+            check(seen == {(item, moment) for item in planned for moment in when}, f'missing answers: {scene}, {row}')
+            batch = list(lines(folder / f'{row}.writing.jsonl'))
+            length[row].append(batch[-1]['written_minute'] / batch[-1]['arrived_minute'])
+    print('row questions; right (evidence written) after 1, 5, 30 minutes and at the end; time to write / length, support and museum')
+    for row in (*SYSTEMS, 'screen_text'):
+        print(row, len(right[row, '1']), *(f'{mean(right[row, moment]):.0%} ({mean(written[row, moment]):.0%})' for moment in when),
+              *(f'{value:.1f}' for value in length[row]))
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('table', choices=('questions', 'short', 'long', 'exam', 'summary'))
+    parser.add_argument('table', choices=('questions', 'short', 'long', 'at-work', 'while-writing', 'exam', 'summary'))
     parser.add_argument('root', type=Path)
     parser.add_argument('--condition')
     parser.add_argument('--ids', help='print the short job IDs for one wave instead of scores')
@@ -291,4 +391,5 @@ if __name__ == '__main__':
         print('rules only' if args.rules_only else 'with rulings', 'right questions pairs-won pairs recall-right recall matters')
         print(*exam(args.root, args.condition, args.rules_only)[1])
     else:
-        {'questions': question_table, 'short': short_table, 'long': long_table, 'summary': summary}[args.table](args.root)
+        {'questions': question_table, 'short': short_table, 'long': long_table, 'at-work': at_work_table,
+         'while-writing': while_writing_table, 'summary': summary}[args.table](args.root)

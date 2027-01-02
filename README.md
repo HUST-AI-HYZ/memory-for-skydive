@@ -2,7 +2,7 @@
 
 # Memory for Skydive
 
-[简体中文](README.zh-CN.md) · [Blog: Memory at Work](https://hust-ai-hyz.github.io/blog/memory-at-work/) · [Blog: Memory for Skydive](https://hust-ai-hyz.github.io/blog/memory-for-skydive/) · [Data and videos](https://huggingface.co/datasets/ai-hyz/mematwork)
+[简体中文](README.zh-CN.md) · [Website](https://hust-ai-hyz.github.io/mematwork/) · [Technical report](https://hust-ai-hyz.github.io/pdf/memory-at-work.pdf) · [Blog: Memory at Work](https://hust-ai-hyz.github.io/blog/memory-at-work/) · [Blog: Memory for Skydive](https://hust-ai-hyz.github.io/blog/memory-for-skydive/) · [Data and videos](https://huggingface.co/datasets/ai-hyz/mematwork)
 
 Agents such as Skydive can operate a computer live. To pick up tomorrow where you left off, they need to remember what was on the screen today. This repository gives them a memory, and measures how good such memories are.
 
@@ -13,6 +13,8 @@ Agents such as Skydive can operate a computer live. To pick up tomorrow where yo
 
 ## News
 
+- **2 January 2027** · The code and data of two more tests are here: [searching while working](benchmark/JOBS.md#search-while-working) and [asking while the memory writes](benchmark/QUESTIONS.md#ask-while-the-memory-writes).
+- **1 January 2027** · The [technical report](https://hust-ai-hyz.github.io/pdf/memory-at-work.pdf) and the [website](https://hust-ai-hyz.github.io/mematwork/) of Memory at Work are out.
 - **30 December 2026** · **Memory at Work** is out: code, [data and videos](https://huggingface.co/datasets/ai-hyz/mematwork) and [first results](https://hust-ai-hyz.github.io/blog/memory-at-work/) for five memory systems.
 - **28 December 2026** · The integration also searches by meaning when an embedding model is set.
 - **25 December 2026** · All memories are searched together and returned in one ranked list.
@@ -25,23 +27,24 @@ We set up five workplaces, a museum, a school, a support desk, an animal clinic 
 
 ![One task from the recording to the result](assets/example.svg)
 
-*On Thursday a test page says that a printer fails. Later a colleague corrects it. All five memories return the first report, three also return the correction, and only those three lead to the right answer.*
+*On Friday a colleague takes over the support phone and asks what to tell six customers. The answers were on Thursday's screen, and some had changed: one fault was fixed, broken again, fixed, and is still open. Seven details must be right.*
 
 | | MemOS | Hindsight | MIRIX 2.0 | EverOS | Mem0 | Text search, no memory system |
 |---|---:|---:|---:|---:|---:|---:|
 | Questions right (542) | **71.6%** | 68.7% | 66.5% | 58.5% | 39.5% | 66.2% |
 | Short tasks finished (92) | 63.0% | **66.7%** | 60.9% | 53.6% | 32.6% | 58.7% |
-| Long tasks finished (29) | 11.5% | **12.6%** | 11.5% | 8.0% | 1.1% | 6.9% |
-| Single decisions in long tasks (195) | 47.9% | 45.4% | **52.5%** | 43.4% | 14.2% | 40.9% |
+| Long tasks finished, searching while working (29) | 23.0% | **32.2%** | 25.3% | 27.6% | 2.3% | |
+| Long tasks finished, one search before the work (29) | 11.5% | **12.6%** | 11.5% | 8.0% | 1.1% | 6.9% |
+| Single decisions in long tasks, one search (195) | 47.9% | 45.4% | **52.5%** | 43.4% | 14.2% | 40.9% |
 
-Means of three memories written by each system; the last column was run once. MIRIX 2.0 runs with [a search that we improved](benchmark/systems/mirix/README.md). A long task is finished only if every decision in it is right. With the right notes, the agent finishes 94.3% of the long tasks. The tasks were chosen because they need a memory, and the first three systems are too close to rank. [How we test and what the scores cover](benchmark/README.md#what-the-scores-cover).
+Means of three memories written by each system; the last column was run once. MIRIX 2.0 runs with [unified search](https://github.com/Mirix-AI/MIRIX/pull/163), see the [build](benchmark/systems/mirix/README.md). A long task is finished only if every decision in it is right. With the right notes, the agent finishes 94.3% of the long tasks. The tasks were chosen because they need a memory. With one search, the first three systems are too close to rank. [How we test and what the scores cover](benchmark/README.md#what-the-scores-cover).
 
 What we learned so far:
 
 - **Often the information is there, but it does not come back.** In 64% of the 561 wrong decisions we went through, what the agent needed was already stored, and the search returned none or only part of it.
-- **One search is not enough.** In the table, the memory is searched once before the work starts. If the agent may search again while it works, the best system finishes 32% of the long tasks instead of 13%, at no extra cost.
-- **Memories fall behind the screen.** On average, none of the five writes as fast as new screenshots arrive.
-- **Searching the text on the screenshots is a strong baseline.** It does better than two of the five systems and comes close to the other three.
+- **Memory is what holds the agent back.** With the right notes it finishes 94% of the long tasks. With the best memory system it finishes 32%, even when it can search the memory as often as it likes.
+- **Memories fall behind the screen.** Five minutes after something was on the screen, the best system answers 25% of the questions about it. Plain search in the text on the screenshots answers 67%.
+- **Searching the text on the screenshots is a strong baseline.** On the 542 questions it does better than two of the five systems and comes close to the other three.
 
 Check the tables yourself. This needs no model, key or Docker:
 
@@ -98,12 +101,11 @@ The old `upstream/` folder can be deleted. Then start as before from `mirix/`. T
 ## Citation
 
 ```bibtex
-@misc{hu2026mematwork,
-  title        = {Memory at Work: Benchmarking Memory Systems for Computer-Use Agents},
-  author       = {Hu, Yuanzhe and Wang, Yu},
-  year         = {2026},
-  howpublished = {\url{https://hust-ai-hyz.github.io/blog/memory-at-work/}},
-  note         = {Blog post}
+@misc{mematwork2026,
+  title  = {Memory at Work: Benchmarking Memory Systems for Computer-Use Agents},
+  author = {Hu, Yuanzhe and Wang, Yu},
+  year   = {2026},
+  url    = {https://hust-ai-hyz.github.io/blog/memory-at-work/}
 }
 ```
 

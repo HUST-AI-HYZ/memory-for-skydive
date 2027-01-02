@@ -2,7 +2,7 @@
 
 # Memory for Skydive
 
-[English](README.md) · [博客：Memory at Work](https://hust-ai-hyz.github.io/blog/memory-at-work/zh/) · [博客：Memory for Skydive](https://hust-ai-hyz.github.io/blog/memory-for-skydive/zh/) · [数据和视频](https://huggingface.co/datasets/ai-hyz/mematwork)
+[English](README.md) · [网站](https://hust-ai-hyz.github.io/mematwork/) · [技术报告](https://hust-ai-hyz.github.io/pdf/memory-at-work-zh.pdf) · [博客：Memory at Work](https://hust-ai-hyz.github.io/blog/memory-at-work/zh/) · [博客：Memory for Skydive](https://hust-ai-hyz.github.io/blog/memory-for-skydive/zh/) · [数据和视频](https://huggingface.co/datasets/ai-hyz/mematwork)
 
 Skydive 这类 agent 可以实时操作电脑。明天要接着今天的事做，它就得记住今天屏幕上出现过什么。这个仓库做两件事：给 agent 加上记忆，再测一测这样的记忆到底好不好用。
 
@@ -13,6 +13,8 @@ Skydive 这类 agent 可以实时操作电脑。明天要接着今天的事做�
 
 ## 更新
 
+- **2027 年 1 月 2 日** · 补上两组实验的代码和数据：[边干边查](benchmark/JOBS.md#search-while-working)和[边写边问](benchmark/QUESTIONS.md#ask-while-the-memory-writes)（说明为英文）。
+- **2027 年 1 月 1 日** · Memory at Work 的[技术报告](https://hust-ai-hyz.github.io/pdf/memory-at-work-zh.pdf)和[网站](https://hust-ai-hyz.github.io/mematwork/)上线。
 - **2026 年 12 月 30 日** · **Memory at Work** 发布：代码、[数据和视频](https://huggingface.co/datasets/ai-hyz/mematwork)，以及五个记忆系统的[第一批结果](https://hust-ai-hyz.github.io/blog/memory-at-work/zh/)。
 - **2026 年 12 月 28 日** · 设置向量模型后，接入部分也能按含义搜索。
 - **2026 年 12 月 25 日** · 所有记忆一起搜索，按同一个顺序返回。
@@ -25,23 +27,24 @@ Skydive 这类 agent 可以实时操作电脑。明天要接着今天的事做�
 
 ![一件任务，从录像到结果](assets/example-zh.svg)
 
-*周四的测试页上写着，某台打印机有问题；后来同事更正了。五家的记忆都搜到了最初的说法，只有三家还搜到了更正，也只有这三家做对了。*
+*周五，同事要接手值班电话，来问六个客户打来时分别怎么答。答案都在周四的屏幕上，有的还变过：一个故障修好了、又坏了、修好了，最后还没修好。回信要写对七处。*
 
 | | MemOS | Hindsight | MIRIX 2.0 | EverOS | Mem0 | 只搜截图文字，不用记忆系统 |
 |---|---:|---:|---:|---:|---:|---:|
 | 问答答对（542 道） | **71.6%** | 68.7% | 66.5% | 58.5% | 39.5% | 66.2% |
 | 短任务完成（92 件） | 63.0% | **66.7%** | 60.9% | 53.6% | 32.6% | 58.7% |
-| 长任务完成（29 件） | 11.5% | **12.6%** | 11.5% | 8.0% | 1.1% | 6.9% |
-| 长任务里的单个决定（195 个） | 47.9% | 45.4% | **52.5%** | 43.4% | 14.2% | 40.9% |
+| 长任务完成，边干边查（29 件） | 23.0% | **32.2%** | 25.3% | 27.6% | 2.3% | |
+| 长任务完成，开工前查一次（29 件） | 11.5% | **12.6%** | 11.5% | 8.0% | 1.1% | 6.9% |
+| 长任务里的单个决定，开工前查一次（195 个） | 47.9% | 45.4% | **52.5%** | 43.4% | 14.2% | 40.9% |
 
-每家独立写三遍记忆，取平均；最后一列只跑了一遍。MIRIX 2.0 的检索[由我们改进过](benchmark/systems/mirix/README.md)。长任务要每个决定都对才算完成。拿到正确笔记时，agent 能完成 94.3% 的长任务。这些任务是专门挑出来的，没有记忆就做不好；前三家非常接近，不能排名次。[怎么测的、分数说明什么](benchmark/README.md#what-the-scores-cover)（英文）。
+每家独立写三遍记忆，取平均；最后一列只跑了一遍。MIRIX 2.0 用的是 [unified search](https://github.com/Mirix-AI/MIRIX/pull/163)，构建方法见[这里](benchmark/systems/mirix/README.md)（英文）。长任务要每个决定都对才算完成。拿到正确笔记时，agent 能完成 94.3% 的长任务。这些任务是专门挑出来的，没有记忆就做不好；只查一次时前三家非常接近，不能排名次。[怎么测的、分数说明什么](benchmark/README.md#what-the-scores-cover)（英文）。
 
 目前看到的：
 
 - **信息往往记下了，只是没有找回来。** 我们逐条看了 561 个做错的决定，其中 64% 需要的内容已经存在记忆里，但搜索没有返回，或只返回了一部分。
-- **只查一次不够。** 表里的任务都只在开工前查一次记忆。如果让 agent 干活途中也能再查，最好的系统能完成 32% 的长任务，原来是 13%，花费没有增加。
-- **写入跟不上屏幕。** 平均来看，五家写记忆的速度都赶不上新截图出现的速度。
-- **直接搜截图里的文字就已经很强。** 它比五家中的两家好，和另外三家接近。
+- **卡住 agent 的是记忆。** 拿到正确笔记，它能完成 94% 的长任务；用最好的记忆系统，即使干活途中随时能查，也只有 32%。
+- **写入跟不上屏幕。** 五分钟前刚在屏幕上出现的事，最好的系统只答对 25%，直接搜截图里的文字能答对 67%。
+- **直接搜截图里的文字就已经很强。** 在 542 道问答上，它比五家中的两家好，和另外三家接近。
 
 可以自己核对，不需要模型、密钥或 Docker：
 
@@ -98,12 +101,11 @@ mv .env .local mirix/
 ## 引用
 
 ```bibtex
-@misc{hu2026mematwork,
-  title        = {Memory at Work: Benchmarking Memory Systems for Computer-Use Agents},
-  author       = {Hu, Yuanzhe and Wang, Yu},
-  year         = {2026},
-  howpublished = {\url{https://hust-ai-hyz.github.io/blog/memory-at-work/}},
-  note         = {Blog post}
+@misc{mematwork2026,
+  title  = {Memory at Work: Benchmarking Memory Systems for Computer-Use Agents},
+  author = {Hu, Yuanzhe and Wang, Yu},
+  year   = {2026},
+  url    = {https://hust-ai-hyz.github.io/blog/memory-at-work/}
 }
 ```
 

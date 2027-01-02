@@ -192,6 +192,12 @@ async def hold(cond: Any, place: Path, desk: Path, note: Callable[..., None], wa
 
 
 async def waiting(cond: Any, place: Path, desk: Path, note: Callable[..., None], wait_for: Any, read_all: Any, embed: str, main: str, seconds: dict[str, Path], make: Any, go_on: Any = None) -> None:
+    if os.environ.get("BENCH_LIVE_PORT") or os.environ.get("BENCH_CLOCK"):      # the store is a copy or can be made again, so it is not backed up
+        from . import live
+        desk.mkdir(exist_ok=True); note(place, state="held")
+        if os.environ.get("BENCH_LIVE_PORT"):
+            cond.cfg = {**cond.cfg, "as_of": os.environ["BENCH_LIVE_AS_OF"]}; cond.asks_begin(); await live.serve(cond, place, desk, int(os.environ["BENCH_LIVE_PORT"])); cond.touched = False
+        return
     desk.mkdir(exist_ok=True); first = listed(await cond.records()); note(place, state="backing up"); kept = await secured(cond, place); note(place, state="held", backup=kept, records=first)
 
     async def reachable() -> bool:

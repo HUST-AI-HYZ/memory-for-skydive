@@ -7,6 +7,8 @@ Unpack the separate dataset at `data/` or replace that path in each command.
 python tables.py questions data
 python tables.py short data
 python tables.py long data
+python tables.py at-work data
+python tables.py while-writing data
 ```
 
 If you only have the aggregate, run `python tables.py summary data/friday-1228.txt`.
@@ -81,3 +83,28 @@ in the order above. Controls use `x1`–`x3`, except `l2`–`l4` for the latter 
 for disagreements. No-memory runs use only the program. Check notes ≥80% and none ≤20%.
 Books L5 was excluded: the agent could use a different calendar. Average fractions per job,
 not all decisions pooled. “Alone” ignores dependencies. “Whole” requires every point.
+
+## Searching while working
+
+`python tables.py at-work data` recounts the 29 long jobs with the function `memory_search` against the same
+jobs with one search. Batches are `runs/live-<set>-<scene>-<long or long2>-<system>-<live or same>`:
+
+- `told`, `told-w2`, `told-w3`: the agent is told that it can search. Writings 1, 2 and 3, 435 runs in all. These give the table.
+- `live-told-…-same`: the same jobs on the same day without the function, 34 runs, because the provider had updated its models since the first round.
+- no set name (museum and teacher): the function without a word about it, 60 runs.
+
+`reading/at-work/searches.jsonl` has one line for each search. `read-live-*` and `read-live3-*` are the blind
+readings, in the form of `reading/long`. Files with `-r2-` are a second reading, used only to settle
+disagreements. `settled.json` holds those decisions, keyed by the first 6 hex digits of SHA-256 of the run
+name and the point ID. `SETTLED.md` says how they were made. `reading/long/rules.json` has two more rules than
+in the release of 30 December 2026. They do not change the earlier tables.
+
+In these runs, the text that `memory_search` returned began with the HTTP header of the request instead of
+the sentence about untrusted records. The records themselves were complete. The code here returns the sentence.
+
+## Asking while the memory writes
+
+`python tables.py while-writing data` counts `while-writing/<scene>/`: `plan.json` (questions and minutes),
+`<system>.jsonl` (one line for each question and moment: when it was asked, how much was written, the answer),
+`<system>.writing.jsonl` (when each batch arrived and was written) and `opinions.jsonl` (the verdicts).
+`screen_text` is the search in the text of the screenshots. That text was recognized beforehand.

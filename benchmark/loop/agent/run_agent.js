@@ -45,6 +45,21 @@ const relay = http.createServer((q, r) => {
 });
 relay.on("upgrade", (q, s) => { s.end("HTTP/1.1 426 Upgrade Required\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"); });      // Codex tries a web socket first and then goes on without
 
+/* The host-side live search server is reachable only through the same Unix door as the billing proxy. */
+function memorySearch(query) {
+  return new Promise((resolve, reject) => {
+    const body = JSON.stringify({ query, task: JOB.take });
+    const request = http.request({ socketPath: "/door/proxy.sock", path: "/v1/memory/search", method: "POST", headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body) } }, (response) => {
+      const parts = []; response.on("data", (part) => parts.push(part)); response.on("end", () => {
+        let result = {}; try { result = JSON.parse(Buffer.concat(parts)); } catch { reject(Error("memory search returned invalid JSON")); return; }
+        if (response.statusCode !== 200) { reject(Error(result.error || `memory search HTTP ${response.statusCode}`)); return; }
+        resolve(result.context || "");
+      });
+    });
+    request.on("error", reject); request.setTimeout(1800000, () => request.destroy(Error("memory search timed out"))); request.end(body);
+  });
+}
+
 /* Its own connection through Codex, only with a key for our proxy where it expects a login with ChatGPT. */
 const { Subscription, Server } = require("./app/codex"); const { LocalCommands } = require("./app/commands"); const { createRunner, supported } = require("./app/headless/runner"); const { createScreen } = require("./app/headless/capture"); const { linux } = require("./app/linux"); const { languageInstructions } = require("./app/languages");
 class WithKey extends Server { async account() { await super.account(); return true; } }
@@ -89,7 +104,7 @@ async function main() {
   if (!(await screen.frame())) throw Error("no picture of the screen");
   let client = null, current = null; const shortcuts = new LocalCommands();
   const settle = (r) => { const c = current; if (!c) return; current = null; c.controller.abort(); c.resolve(r); };
-  const callbacks = { provider: "chatgpt", model: JOB.model, language: "en", preferences: languageInstructions(), shortcuts, arm() {}, cancel() { current?.controller.abort(); }, status() {}, selected(m) { log.event("model", { model: m }); },
+  const callbacks = { provider: "chatgpt", model: JOB.model, language: "en", preferences: languageInstructions(), shortcuts, arm() {}, cancel() { current?.controller.abort(); }, status() {}, selected(m) { log.event("model", { model: m }); }, memorySearch: JOB.live_search ? memorySearch : null,
     async frame() { const c = current; if (!c) return ""; const f = await screen.frame(c.controller.signal); return c === current ? f : ""; }, act: (steps, localOnly) => { if (!current) throw Error("Cancelled"); if (!localOnly) shortcuts.reset(); return JOB.one_thread ? staying(steps, current) : act(steps, current.controller.signal); },
     done(text) { settle({ ok: true, text }); }, error(message) { client = null; settle({ ok: false, text: message }); } };
   /* Only with one_thread: opensky ends its thread after 20 looks at the screen and after every action that fails. Here its count is put back, and what failed goes to the model as the result of its call. */

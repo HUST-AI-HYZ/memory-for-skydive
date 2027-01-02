@@ -113,6 +113,9 @@ class Alone:
 
 async def write_stream(cond: Any, folder: Path, batches: list[dict]) -> None:
     """Give the batches to the condition in order. The store is kept as it is at the end of each day."""
+    if os.environ.get("BENCH_CLOCK"):
+        from . import live
+        await live.against_the_clock(cond, folder, batches, begin, took, put, close_off); return
     alone = Alone(cond)
     try:
         await write_days(cond, folder, batches, alone)

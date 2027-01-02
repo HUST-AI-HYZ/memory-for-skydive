@@ -68,6 +68,25 @@ disturbed attempts. These are estimates from the price file, not a provider cap.
 `touch runs/<batch>/stop` drains the queue. Remove it and repeat the same command to
 resume. Check `results.tsv`, `log/judge.log` and `judged.json`; `python -m loop.record.many judge <batch>` fills missing judgments. Do not count interrupted attempts.
 
+## Search while working
+
+The agent can also search the memory while it works. Start the memory first. It is restored from a
+backup of a finished writing and answers on a local port. Nothing is written to it.
+
+```sh
+MEMORY_SEARCH=1 AGENT_TAG=search bash loop/agent/image.sh     # the agent with the function memory_search
+python evaluate.py serve "$take" mine served1 --from-kept runs/support1 --port 18900 &
+python friday.py run support "$long" mine support-long-live --kind long --round 3-jobs --search runs/support1 --memory-port 18900
+touch runs/served1/ask/stop                                   # when the jobs are done
+```
+
+`$take` is the recording, as in [QUESTIONS.md](QUESTIONS.md). Without `--from-kept`, `serve` writes a
+fresh memory first. The agent gets the same first search as before, and one sentence after it says that
+there are more records and that `memory_search` searches all of them. Each search returns at most 4,000
+tokens. The container still has no network: `loop/agent/door.py` passes this one route to the memory.
+Queries, times and returned texts are in `runs/served1/mine/r1/live.jsonl`. Searches that call a model
+are paid, $1 at most by default. The port is open on 127.0.0.1 only and has no password.
+
 ## Review and count
 
 The checkers read the **end state**, not what the agent said. A provisional score

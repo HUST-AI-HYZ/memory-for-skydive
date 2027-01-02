@@ -55,9 +55,33 @@ def search(folder, condition, rounds, command, timeout):
     check(process.returncode == 0, f'writing failed: {folder}')
 
 
+def moments(folder, condition, plan):
+    """Turn what a timed run found into one round of searches for each moment, for the answer step."""
+    asked = {item['id']: item['question'] for item in plan['questions']}
+    records = [json.loads(line) for line in (folder / condition / 'r1/clock.jsonl').open(encoding='utf-8')]
+    for moment in ('1', '5', '30', 'final'):
+        rows = [row for row in records if row['moment'] == moment]
+        check(len(rows) == len(asked) and {row['id'] for row in rows} == asked.keys(), f'missing questions at {moment}')
+        name = f'at-{moment}'
+        place = folder / condition / 'r1/asked' / name
+        place.mkdir(parents=True, exist_ok=True)
+        (folder / 'ask').mkdir(exist_ok=True)
+        (folder / 'ask' / f'{name}.json').write_text(json.dumps({'questions': [{'id': key, 'question': text} for key, text in asked.items()]}))
+        with (place / 'contexts.jsonl').open('w', encoding='utf-8') as stream:
+            for row in rows:
+                stream.write(json.dumps({'id': row['id'], 'wording': 'natural', 'context': row['context'], 'tokens': row['tokens'],
+                                         'read_ms': round(row['seconds'] * 1000), **({'error': row['error']} if 'error' in row else {})},
+                                        ensure_ascii=False) + '\n')
+        with (place / 'returned.jsonl').open('w', encoding='utf-8') as stream:
+            for row in rows:
+                stream.write(json.dumps({'id': row['id'], 'wording': 'natural', 'question': asked[row['id']],
+                                         'returned': row['returned']}, ensure_ascii=False) + '\n')
+        (place / 'state.json').write_text(json.dumps({'questions': len(rows), 'changed_by_asking': False}))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('step', choices=['plan', 'search', 'answer', 'opinion'])
+    parser.add_argument('step', choices=['plan', 'search', 'answer', 'opinion', 'serve', 'clock'])
     parser.add_argument('take', type=Path)
     parser.add_argument('condition')
     parser.add_argument('run')
@@ -68,6 +92,11 @@ def main():
     parser.add_argument('--timeout', type=int, default=86400)
     parser.add_argument('--judge', default='gpt-6.1-sol')
     parser.add_argument('--from-kept', type=Path)
+    parser.add_argument('--port', type=int, default=18900, help='serve: where the memory answers searches')
+    parser.add_argument('--plan', type=Path, help='clock: questions and the minutes at which they are asked')
+    parser.add_argument('--speed', type=float, default=1, help='clock: 1 plays the recording in real time')
+    parser.add_argument('--questions', type=Path, help='answer and opinion after clock: folder with only the questions of the plan')
+    parser.add_argument('--at', choices=['1', '5', '30', 'final'], help='answer and opinion after clock: the moment')
     args = parser.parse_args()
     if not re.fullmatch('[a-z][a-z0-9_]*', args.condition) or not re.fullmatch('[a-zA-Z0-9_-]+', args.run):
         parser.error('use a single adapter name and a simple run name')
@@ -76,8 +105,10 @@ def main():
         parser.error('provide a positive timeout')
     if args.jobs_only and (not args.jobs or args.step not in ('plan', 'search')):
         parser.error('--jobs-only requires plan or search and at least one --jobs file')
-    if args.step == 'search' and args.condition == 'no_memory':
+    if args.step in ('search', 'serve', 'clock') and args.condition == 'no_memory':
         parser.error('use answer directly for no_memory; Friday uses the none control')
+    if (args.step == 'clock') != bool(args.plan) or bool(args.at) != bool(args.questions) or args.at and args.step not in ('answer', 'opinion'):
+        parser.error('--plan goes with clock; --at and --questions go together, with answer or opinion')
     rounds = list(requests(take, args.jobs, args.jobs_only))
     if args.step == 'plan':
         for name, payload in rounds:
@@ -88,28 +119,41 @@ def main():
     if args.limit is not None and not 0 < args.limit < float('inf'):
         parser.error('provide a positive, finite dollar limit')
     runs = RUNS.resolve()
-    os.environ.update(BENCH_STREAM=str(take), BENCH_SCENARIO=str(take / 'questions'), BENCH_DAYS='1', BENCH_RUNS=str(runs))
+    os.environ.update(BENCH_STREAM=str(take), BENCH_SCENARIO=str((args.questions or take / 'questions').resolve()), BENCH_DAYS='1', BENCH_RUNS=str(runs))
+    if args.step == 'serve':
+        os.environ.update(BENCH_LIVE_PORT=str(args.port), BENCH_LIVE_AS_OF='2027-01-15T08:30:00Z')
+    if args.step == 'clock':
+        args.plan = args.plan.resolve()
+        os.environ.update(BENCH_CLOCK=str(args.plan), BENCH_CLOCK_SPEED=str(args.speed))
+    args.from_kept = args.from_kept and args.from_kept.resolve()
     os.chdir(ROOT)
-    writing = args.step == 'search'
+    writing = args.step in ('search', 'serve', 'clock')
     default = 1 if args.from_kept else WRITE_LIMITS.get(args.condition, 5) if writing else 4
     limit = str(args.limit or default)
     parallel = 5 if args.from_kept or args.condition == 'omni_simplemem_repaired' else 6 if args.condition == 'memos' else 8
-    run = args.run if args.step == 'search' else args.run + '-q'
+    run = args.run if writing else args.run + (f'-at-{args.at}' if args.at else '') + '-q'
     command = [sys.executable, '-m', 'bench.run', '--run', run, '--conditions', args.condition,
                '--questions', 'loop', '--natural-only', '--reps', '1', '--without', WITHOUT,
                '--limit', limit, '--limit-each', limit, '--gateway-parallel', str(parallel),
                '--pause-at', '95' if args.from_kept else '90', '--keep-free', '25' if writing and not args.stub else '10']
     if args.stub:
         command.extend(['--stub', '--batches', '2'])
-    if args.step == 'search':
+    if writing:
         command.append('--hold')
         if args.from_kept:
             command.extend(['--from-kept', f'{args.from_kept.resolve()}:{args.condition}'])
-        search(runs / run, args.condition, rounds, command, args.timeout)
+        if args.step == 'search':
+            search(runs / run, args.condition, rounds, command, args.timeout)
+            return
+        if args.step == 'serve':
+            print(f'The memory answers on port {args.port} until you run: touch {runs / run}/ask/stop', flush=True)
+        subprocess.run(command, check=True, timeout=args.timeout)
+        if args.step == 'clock':
+            moments(runs / run, args.condition, load(args.plan))
         return
     baseline = args.step == 'answer' and args.condition == 'no_memory'
     if args.step == 'answer' and not baseline and not (runs / run).exists():
-        subprocess.run([sys.executable, '-m', 'bench.round_to_run', args.run, QUESTION_ROUND, run,
+        subprocess.run([sys.executable, '-m', 'bench.round_to_run', args.run, f'at-{args.at}' if args.at else QUESTION_ROUND, run,
                         '--questions', 'loop'], check=True)
     check(baseline or (runs / run / args.condition / 'r1/contexts.jsonl').is_file(), f'no saved contexts for {run}/{args.condition}')
     if args.step == 'opinion':

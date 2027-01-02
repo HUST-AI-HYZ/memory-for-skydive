@@ -1,13 +1,13 @@
 # Memory at Work: a memory benchmark for agents that use a computer
 
-[Results in short](https://hust-ai-hyz.github.io/blog/memory-at-work/) · [Data and videos](https://huggingface.co/datasets/ai-hyz/mematwork) · Technical report: coming soon
+[Technical report](https://hust-ai-hyz.github.io/pdf/memory-at-work.pdf) · [Website](https://hust-ai-hyz.github.io/mematwork/) · [Results in short](https://hust-ai-hyz.github.io/blog/memory-at-work/) · [Data and videos](https://huggingface.co/datasets/ai-hyz/mematwork)
 
 An agent spends a morning at a fictional desk. We record what it sees. Every
 memory system gets the same screenshots in the same order. Can it answer questions
 later? Can another agent use what it saved to do the next day's work?
 
-We contribute to MIRIX, and the benchmark runs MIRIX 2.0 with [our patches](systems/mirix/README.md).
-We chose them on a separate recording, `gate-01`, not on the five scored scenes. The
+We contribute to MIRIX. The benchmark runs MIRIX 2.0 with [unified search](https://github.com/Mirix-AI/MIRIX/pull/163),
+built from [these patches](systems/mirix/README.md). They were chosen on a separate recording, `gate-01`, not on the five scored scenes. The
 other systems run as their makers ship them, with [these settings](systems/IMAGES.md).
 These are not all defaults. We changed the MemOS score threshold for the shared
 embedding model and repaired how the Omni-SimpleMem adapter indexes and finds
@@ -23,11 +23,15 @@ answers, rulings and traces are a separate [dataset](https://huggingface.co/data
 python tables.py questions data
 python tables.py short data
 python tables.py long data
+python tables.py at-work data         # searching while working
+python tables.py while-writing data   # asking while the memory writes
 ```
 
 - [Recount the tables](DATA.md) from the unpacked data. No Docker, model, key or package install.
 - [Add one adapter](QUESTIONS.md) to write a memory and search it for both tests.
 - [Run Friday jobs](JOBS.md) on fresh desktops. Check mail, files and site changes.
+- Let the agent [search while it works](JOBS.md#search-while-working).
+- Play a recording in real time and [ask while the memory writes](QUESTIONS.md#ask-while-the-memory-writes).
 - `bench/systems/ocr_search.py` is the reference without a memory system: it searches the OCR text of the screenshots.
 - [Make a scene](SCENES.md), record a take, check evidence and write new jobs.
 
@@ -47,10 +51,12 @@ Means of three writings. Tasks were selected because they need a memory, see [wh
 |---|---:|---:|---:|---:|---:|---:|
 | Questions (542) | 71.6% | 68.7% | 66.5% | 58.5% | 39.5% | 66.2% |
 | Short tasks (92) | 63.0% | 66.7% | 60.9% | 53.6% | 32.6% | 58.7% |
-| Long tasks finished, every decision right (29) | 11.5% | 12.6% | 11.5% | 8.0% | 1.1% | 6.9% |
-| Decisions in 29 long tasks (195) | 47.9% | 45.4% | 52.5% | 43.4% | 14.2% | 40.9% |
+| Long tasks finished, one search (29) | 11.5% | 12.6% | 11.5% | 8.0% | 1.1% | 6.9% |
+| Long tasks finished, searching while working (29) | 23.0% | 32.2% | 25.3% | 27.6% | 2.3% | |
+| Decisions in long tasks, one search (195) | 47.9% | 45.4% | 52.5% | 43.4% | 14.2% | 40.9% |
+| Decisions in long tasks, searching while working (195) | 59.6% | 63.2% | 59.9% | 60.9% | 20.5% | |
 
-The first three systems are too close to rank.
+A long task is finished only if every decision in it is right. With one search, the first three systems are too close to rank.
 
 ## Questions
 
@@ -69,7 +75,9 @@ not as pairs. Thread counts are a grouping, not proof of independence.
 ## Friday
 
 One search uses the entire job request. The agent gets its result before the
-request, with no further access to memory. Programs check the desktop, not the
+request. In the main tables it has no further access to the memory. In a second
+round of the 29 long jobs it keeps the same first result and can also search the
+memory with a function while it works. Programs check the desktop, not the
 agent's account of its work. Blind readers settle open points and disagreements.
 For long jobs, a decision also needs its prerequisites. We average the fraction
 right within each job, giving every job and pass equal weight.
